@@ -774,6 +774,8 @@ class MainWindow(QWidget):
             return
         if st["companion"] and st.get("module") == "no response":
             self.rowCompanion.set(False, "not responding (restart the game if it stays)", warn=True)
+        elif st["companion"] and st.get("camera_wait"):
+            self.rowCompanion.set(False, "waiting: " + st["camera_wait"], warn=True)
         elif st["companion"]:
             self.rowCompanion.set(True, "ready")
         elif self._attaching:
@@ -794,6 +796,9 @@ class MainWindow(QWidget):
             self._try_auto_attach(gs)
         if not gs["running"]:
             self.hint.setText("Waiting for GTA VI.")
+        elif st["companion"] and st["clients"] and st.get("camera_wait"):
+            self.hint.setText("The phone is connected, but the camera is waiting: "
+                              f"{st['camera_wait']}. It takes over as soon as that ends.")
         elif st["companion"] and st["clients"]:
             self.hint.setText("All set. The phone has the camera.")
         elif st["companion"]:

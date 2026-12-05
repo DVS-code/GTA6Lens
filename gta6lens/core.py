@@ -332,4 +332,5 @@ class Orchestrator:
             "server_error": getattr(self, "server_error", None),
             "tls_error": getattr(self.server, "tls_error", None) if self.server else None,
             "module": self.server.module_state() if self.server else None,
+            "camera_wait": self.server.camera_wait() if self.server else None,
         }

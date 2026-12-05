@@ -378,6 +378,7 @@
   // ---------------- status pill + waiting state ----------------
   let fps = 0, rtt = 0, vidOn = false, frames = 0, framesAt = 0, recording = false, recAt = 0;
   let camOwned = null;      // PC reports the game camera is ours (null = unknown)
+  let camWait = null;       // why the game camera is held back (a mission camera, a cutscene...)
   function fmtTime(s) { const m = Math.floor(s / 60); return m + ":" + String(Math.floor(s % 60)).padStart(2, "0"); }
   // The PC restarts its capture for a rotation or a GAP wide step; the old
   // WebRTC session then just stops sending and would only time out after
@@ -390,6 +391,7 @@
       const h = await fetch("/health").then((r) => r.json());
       camOwned = !!(h.companionLinked && h.pipelineActive);
       camModule = h.cameraModule || null;
+      camWait = h.cameraWait || null;
       if (h.streamGen != null) {
         if (streamGen != null && h.streamGen !== streamGen) {
           switching = true; vidOn = false; renderStatus();
@@ -423,6 +425,7 @@
     else if (camOwned) text = "Starting Live View…";
     if (!motion && ws && ws.readyState === 1 && opts.lookMode !== "touch") text = "Motion off · tap here for help";
     else if (vidOn && camModule === "no response") text = "Camera control paused · in-game link lost";
+    else if (vidOn && camWait) text = "Camera waiting · " + camWait;
     else if (window.HLTracking.xrActive && !window.HLTracking.positionOk && vidOn)
       text = "AR tracking limited · point at the room";
     if (recording) text = "REC " + fmtTime((Date.now() - recAt) / 1000) + (vidOn ? ` · ${fps} FPS` : "");

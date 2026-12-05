@@ -19,6 +19,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var link: PairLink?
     private var pageReady = false
     private let errorView = ErrorView()
+    private var retryTimer: Timer?
+    private var certRejected = false
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -83,6 +85,8 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     private func reload() {
         guard let link else { showScanner(); return }
+        retryTimer?.invalidate()
+        certRejected = false
         errorView.isHidden = true
         pageReady = false
         webView.load(URLRequest(url: link.url, cachePolicy: .reloadIgnoringLocalCacheData,
@@ -96,6 +100,18 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
         scanner.modalPresentationStyle = .fullScreen
         scanner.onLink = { [weak self] link in self?.open(link) }
         present(scanner, animated: true)
+    }
+
+    /// While the PC can't be reached, try again every 3 s without touching the
+    /// message, so the page appears by itself once GTA6Lens is started.
+    private func scheduleRetry() {
+        retryTimer?.invalidate()
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, !self.errorView.isHidden, !self.certRejected,
+                  self.presentedViewController == nil, let link = self.link else { return }
+            self.webView.load(URLRequest(url: link.url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                         timeoutInterval: 6))
+        }
     }
 
     private func showError(_ message: String) {
@@ -119,24 +135,31 @@ final class MainViewController: UIViewController, WKNavigationDelegate, WKUIDele
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             completionHandler(.cancelAuthenticationChallenge, nil)
+            certRejected = true
+            retryTimer?.invalidate()
             showError("This isn't the PC you paired with (its security certificate changed). Scan the QR code again.")
         }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageReady = true
+        retryTimer?.invalidate()
         errorView.isHidden = true
         startAR()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
-        guard errorView.isHidden else { return }
-        showError("Can't reach GTA6Lens on your PC.\nCheck that GTA6Lens is running (press Start) and this phone is on the same Wi-Fi.")
+        if certRejected { return }
+        if errorView.isHidden {
+            showError("Can't reach GTA6Lens on your PC.\nOpen GTA6Lens on the PC and press Start. This phone keeps trying (same Wi-Fi as the PC).")
+        }
+        scheduleRetry()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        showError("Lost the connection to your PC.")
+        showError("Lost the connection to your PC. Trying again…")
+        scheduleRetry()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }

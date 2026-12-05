@@ -366,6 +366,16 @@ class ServerLoopTests(unittest.TestCase):
         self.srv._send_tick()
         self.assertEqual(len(self.sent), 2)                    # handed back once
 
+    def test_says_why_the_camera_waits(self):
+        self.assertIsNone(self.srv.camera_wait())                       # phone not driving yet
+        self.srv._active_before = True
+        self.srv._status = (time.monotonic(), {"mod_state": 2, "mod_reason": "a mission camera is on screen"})
+        self.assertIn("mission", self.srv.camera_wait())
+        self.srv._status = (time.monotonic(), {"mod_state": 2, "mod_reason": "poses too old"})
+        self.assertIsNone(self.srv.camera_wait())                       # a passing hiccup
+        self.srv._status = (time.monotonic(), {"mod_state": 1, "mod_reason": "showing"})
+        self.assertIsNone(self.srv.camera_wait())
+
     def test_vehicle_status_is_checked(self):
         self.srv._ingest_status({"seat_across": 9.0, "vehicle_dims": [1, 2], "speed_mps": 12.0,
                                  "accel": [0, 9.8, 0]})

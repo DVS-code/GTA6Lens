@@ -228,7 +228,25 @@ class HorizonServer:
             "streamGen": (self.stream_generation()
                           if getattr(self, "stream_generation", None) else None),
             "cameraModule": self.module_state(),
+            "cameraWait": self.camera_wait(),
         })
+
+    # Why the camera mod holds back while the phone is driving (camlink.REASONS),
+    # in words for the phone and the PC. "poses too old" is a passing hiccup.
+    WAIT_TEXT = {"not in story mode (menu or loading)": "load into story mode",
+                 "a cutscene is playing": "a cutscene is playing",
+                 "not in a vehicle": "get in a vehicle for Car View",
+                 "the game has no free camera": "the game's camera is busy",
+                 "a mission camera is on screen": "a mission or another mod has the camera"}
+
+    def camera_wait(self) -> str | None:
+        """What the camera mod is waiting for while the phone drives, or None."""
+        if not self._active_before:
+            return None
+        st = self.fresh_status(max_age=1.5)
+        if not st or st.get("mod_state") != 2:
+            return None
+        return self.WAIT_TEXT.get(st.get("mod_reason"))
 
     def module_state(self) -> str:
         """The camera module inside the game: "off" (not loaded / not linked),
