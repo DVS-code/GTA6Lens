@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<timecycle_modifier_data version="1.000000">
+  <modifier
+    name="zrox_filters_noir"
+    description=""
+    groupApplyTag="animpostfx"
+    localApplyIndex="0"
+    userFlags="0"
+  >
+    <postfx_desaturation>1.000000 0.000000</postfx_desaturation>
+    <postfx_local_exposure_dt_contrast>1.500000 0.000000</postfx_local_exposure_dt_contrast>
+  </modifier>
+  <modifier
+    name="zrox_filters_dusk"
+    description=""
+    groupApplyTag="animpostfx"
+    localApplyIndex="0"
+    userFlags="0"
+  >
+    <postfx_desaturation>0.400000 0.000000</postfx_desaturation>
+    <postfx_exposure>-0.750000 0.000000</postfx_exposure>
+  </modifier>
+  <modifier
+    name="zrox_filters_clean"
+    description=""
+    groupApplyTag="final"
+    localApplyIndex="0"
+    userFlags="0"
+  >
+    <postfx_vignette_intensity>0.000000 0.000000</postfx_vignette_intensity>
+    <postfx_dof_override_fnumber_blend>1.000000 0.000000</postfx_dof_override_fnumber_blend>
+    <postfx_dof_fnumber>64.000000 0.000000</postfx_dof_fnumber>
+    <postfx_dof_max_plane_coc>0.000000 0.000000</postfx_dof_max_plane_coc>
+    <postfx_dof_max_plane_start_dist>0.000000 0.000000</postfx_dof_max_plane_start_dist>
+    <postfx_dof_max_plane_end_dist>10000.000000 0.000000</postfx_dof_max_plane_end_dist>
+    <postfx_ptfx_dof>0.000000 0.000000</postfx_ptfx_dof>
+    <postfx_noise>0.000000 0.000000</postfx_noise>
+    <chrom_aberration_coeff>0.000000 0.000000</chrom_aberration_coeff>
+    <chrom_aberration_coeff2>0.000000 0.000000</chrom_aberration_coeff2>
+  </modifier>
+</timecycle_modifier_data>

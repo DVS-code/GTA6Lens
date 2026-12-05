@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spotify FM Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --spotify: #1db954;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .section-title.spotify { color: var(--green); }
+  .toggle-list { display: flex; flex-direction: column; gap: 11px; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-row + .toggle-row {
+    padding-top: 11px;
+    border-top: 1px solid var(--border);
+  }
+  .toggle-copy strong { display: block; font-size: 13px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--spotify), var(--green));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(18px); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+  .hint { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  input[type="text"], select {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--green); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--green);
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .mode-desc {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    background: rgba(10, 12, 19, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .step-num {
+    flex-shrink: 0;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: rgba(52, 211, 153, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: var(--green);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+  .steps code {
+    color: var(--cyan);
+    background: rgba(10, 12, 19, 0.7);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 11.5px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  .steps strong { color: var(--text); font-weight: 600; }
+  .note {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: rgba(255, 154, 68, 0.08);
+    border: 1px solid rgba(255, 154, 68, 0.22);
+    color: #ffd3a8;
+    font-size: 11.5px;
+  }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(52, 211, 153, 0.08);
+    border: 1px solid rgba(52, 211, 153, 0.24);
+    font-size: 12px;
+  }
+  .preview code { color: var(--green); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title spotify">Radio Behavior</div>
+      <div class="grid">
+        <div class="field full">
+          <label for="mode">Radio Trigger Mode</label>
+          <select id="mode">
+            <option value="radio_off">Radio OFF = Spotify (Recommended)</option>
+            <option value="dedicated_station">Dedicated Station</option>
+            <option value="any_vehicle">Any Vehicle</option>
+            <option value="always_on">Always On (Headphones)</option>
+            <option value="manual">Manual Only</option>
+          </select>
+          <div id="modeDesc" class="mode-desc">
+            Play Spotify in a vehicle whenever the GTA radio wheel is set to OFF (zero overlapping game audio).
+          </div>
+        </div>
+
+        <div class="field" id="stationField">
+          <label for="station_hash">Bound Station Hash</label>
+          <input id="station_hash" type="text" class="mono" value="0x00000000" placeholder="0x00000000" />
+          <span class="hint">Or bind in-game via F3 → Radio Mode → Bind Current Station</span>
+        </div>
+
+        <div class="field">
+          <label for="volume">
+            <span>Default Volume</span>
+            <span id="volumeVal" class="mono">70%</span>
+          </label>
+          <input id="volume" type="range" min="0" max="100" step="5" value="70" />
+          <span class="hint">Used before Spotify reports active device volume</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Playback Options</div>
+      <div class="toggle-list">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Auto-Pause on Foot</strong>
+            <span>Automatically pause Spotify when you exit a vehicle (ignored in Always On / Manual modes)</span>
+          </div>
+          <label class="switch">
+            <input id="auto_pause_on_foot" type="checkbox" checked />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Now Playing Toasts</strong>
+            <span>Show an in-game HUD notification whenever your Spotify track changes</span>
+          </div>
+          <label class="switch">
+            <input id="toasts" type="checkbox" checked />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Hotkeys</div>
+      <div class="grid">
+        <div class="field">
+          <label for="key_menu">In-Game Menu</label>
+          <input id="key_menu" type="text" class="mono" value="F3" placeholder="F3" />
+        </div>
+        <div class="field">
+          <label for="key_play_pause">Play / Pause</label>
+          <input id="key_play_pause" type="text" class="mono" value="Ctrl+Shift+Space" placeholder="Ctrl+Shift+Space" />
+        </div>
+        <div class="field">
+          <label for="key_next_track">Next Track</label>
+          <input id="key_next_track" type="text" class="mono" value="Ctrl+Right" placeholder="Ctrl+Right" />
+        </div>
+        <div class="field">
+          <label for="key_prev_track">Previous Track</label>
+          <input id="key_prev_track" type="text" class="mono" value="Ctrl+Left" placeholder="Ctrl+Left" />
+        </div>
+        <div class="field">
+          <label for="key_volume_up">Volume Up (+10%)</label>
+          <input id="key_volume_up" type="text" class="mono" value="Ctrl+Up" placeholder="Ctrl+Up" />
+        </div>
+        <div class="field">
+          <label for="key_volume_down">Volume Down (-10%)</label>
+          <input id="key_volume_down" type="text" class="mono" value="Ctrl+Down" placeholder="Ctrl+Down" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title spotify">Companion Bridge Setup</div>
+      <div class="steps">
+        <div class="step">
+          <span class="step-num">1</span>
+          <span>Create a free app in the <strong>Spotify Developer Dashboard</strong>, check <strong>Web API</strong>, add Redirect URI <code>http://127.0.0.1:8888/callback</code>, and copy your <strong>Client ID</strong>.</span>
+        </div>
+        <div class="step">
+          <span class="step-num">2</span>
+          <span>Place <code>zrox-spotify-bridge.exe</code> in your GTA VI game folder (next to <code>zrox.exe</code> and <code>mods\</code>).</span>
+        </div>
+        <div class="step">
+          <span class="step-num">3</span>
+          <span>Open Spotify on your PC (or phone/web) and play any song once so Spotify registers an active device.</span>
+        </div>
+        <div class="step">
+          <span class="step-num">4</span>
+          <span>Run <code>zrox-spotify-bridge.exe --client-id YOUR_CLIENT_ID</code> once to link your account in your browser. After that, just double-click <code>zrox-spotify-bridge.exe</code> before launching GTA VI.</span>
+        </div>
+      </div>
+      <div class="note">
+        <strong>Spotify Premium required:</strong> Spotify's Web API requires a Premium account for remote play, pause, skip, volume, and playlist switching.
+      </div>
+    </div>
+
+    <div class="preview">
+      <span>Mode: <code id="previewText">Radio OFF = Spotify</code></span>
+      <span id="previewBadge" class="pill on">Menu: F3</span>
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_spotify_radio.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const MODE_INFO = {
+    radio_off: {
+      label: "Radio OFF = Spotify",
+      desc: "Play Spotify in a vehicle whenever the GTA radio wheel is set to OFF (zero overlapping game audio). Switching to any GTA station pauses Spotify."
+    },
+    dedicated_station: {
+      label: "Dedicated Station",
+      desc: "Play Spotify in a vehicle when tuned to your bound station hash. Bind any station in-game via F3 → Radio Mode → Bind Current Station."
+    },
+    any_vehicle: {
+      label: "Any Vehicle",
+      desc: "Play Spotify automatically whenever you are inside any vehicle, regardless of the in-game radio station."
+    },
+    always_on: {
+      label: "Always On (Headphones)",
+      desc: "Keep Spotify playing both inside vehicles and while walking on foot."
+    },
+    manual: {
+      label: "Manual Only",
+      desc: "Never auto-play or auto-pause on vehicle/radio changes; control Spotify purely with hotkeys or the F3 menu."
+    }
+  };
+
+  function normalizeMode(raw) {
+    const v = String(raw || "radio_off").trim().toLowerCase();
+    if (v === "off" || v === "radio_off" || v === "radiooff") return "radio_off";
+    if (v === "station" || v === "dedicated" || v === "dedicated_station") return "dedicated_station";
+    if (v === "vehicle" || v === "any_vehicle" || v === "always_in_vehicle") return "any_vehicle";
+    if (v === "always" || v === "always_on" || v === "headphones") return "always_on";
+    if (v === "manual") return "manual";
+    return "radio_off";
+  }
+
+  function updatePreview() {
+    const mode = $("mode").value;
+    const info = MODE_INFO[mode] || MODE_INFO.radio_off;
+    const menu = $("key_menu").value.trim() || "F3";
+    const vol = $("volume").value;
+    const autoPause = $("auto_pause_on_foot").checked;
+    const toasts = $("toasts").checked;
+
+    $("modeDesc").textContent = info.desc;
+    $("volumeVal").textContent = `${vol}%`;
+    $("stationField").style.opacity = mode === "dedicated_station" ? "1" : "0.62";
+
+    const flags = [];
+    if (autoPause && mode !== "always_on" && mode !== "manual") flags.push("Auto-pause");
+    if (toasts) flags.push("Toasts");
+    $("previewText").textContent = flags.length ? `${info.label} · ${flags.join(", ")}` : info.label;
+    $("previewBadge").textContent = `Menu: ${menu}`;
+  }
+
+  function applyState(parsed) {
+    const keys = (parsed && parsed.keys) || {};
+    const mod = (parsed && parsed.mod) || {};
+
+    $("mode").value = normalizeMode(mod.mode);
+    $("station_hash").value = mod.station_hash !== undefined ? String(mod.station_hash) : "0x00000000";
+    $("auto_pause_on_foot").checked = mod.auto_pause_on_foot !== undefined ? Boolean(mod.auto_pause_on_foot) : true;
+    $("toasts").checked = mod.toasts !== undefined ? Boolean(mod.toasts) : true;
+
+    const vol = Number(mod.volume);
+    $("volume").value = Number.isFinite(vol) ? Math.max(0, Math.min(100, Math.round(vol))) : 70;
+
+    $("key_menu").value = keys.menu || "F3";
+    $("key_play_pause").value = keys.play_pause || "Ctrl+Shift+Space";
+    $("key_next_track").value = keys.next_track || "Ctrl+Right";
+    $("key_prev_track").value = keys.prev_track || "Ctrl+Left";
+    $("key_volume_up").value = keys.volume_up || "Ctrl+Up";
+    $("key_volume_down").value = keys.volume_down || "Ctrl+Down";
+
+    updatePreview();
+  }
+
+  function collectParsed() {
+    const station = ($("station_hash").value || "0x00000000").trim();
+    return {
+      keys: {
+        menu: ($("key_menu").value || "F3").trim(),
+        play_pause: ($("key_play_pause").value || "Ctrl+Shift+Space").trim(),
+        next_track: ($("key_next_track").value || "Ctrl+Right").trim(),
+        prev_track: ($("key_prev_track").value || "Ctrl+Left").trim(),
+        volume_up: ($("key_volume_up").value || "Ctrl+Up").trim(),
+        volume_down: ($("key_volume_down").value || "Ctrl+Down").trim()
+      },
+      mod: {
+        mode: $("mode").value,
+        station_hash: station || "0x00000000",
+        auto_pause_on_foot: $("auto_pause_on_foot").checked,
+        toasts: $("toasts").checked,
+        volume: Number($("volume").value)
+      }
+    };
+  }
+
+  ["mode", "auto_pause_on_foot", "toasts"].forEach((id) => {
+    $(id).addEventListener("change", updatePreview);
+  });
+  ["volume", "key_menu"].forEach((id) => {
+    $(id).addEventListener("input", updatePreview);
+  });
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_spotify_radio.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    applyState({
+      keys: {
+        menu: "F3",
+        play_pause: "Ctrl+Shift+Space",
+        next_track: "Ctrl+Right",
+        prev_track: "Ctrl+Left",
+        volume_up: "Ctrl+Up",
+        volume_down: "Ctrl+Down"
+      },
+      mod: {
+        mode: "radio_off",
+        station_hash: "0x00000000",
+        auto_pause_on_foot: true,
+        toasts: true,
+        volume: 70
+      }
+    });
+  });
+
+  updatePreview();
+  if (window.zroxMod && window.zroxMod.onConfig) {
+    window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+  }
+</script>
+</body>
+</html>

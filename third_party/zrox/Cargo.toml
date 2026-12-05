@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/zrox-layout", "crates/zrox-rt", "crates/zrox", "crates/zrox-patch", "crates/zrox-inject"]
+# Mods are cross-built for x86_64-pc-windows-msvc with their own settings (see build.sh).
+exclude = ["mods"]
+
+[workspace.package]
+version = "0.2.7"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://example.invalid"

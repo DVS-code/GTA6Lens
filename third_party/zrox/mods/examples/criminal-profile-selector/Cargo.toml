@@ -1,0 +1,28 @@
+[package]
+name = "zrox_criminal_profile_selector"
+description = "Z-ROX mod: inspect, switch, and persist GTA VI criminal profile (temperament), relationship level, and police notoriety presets."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A mod is its own workspace: it is always built for x86_64-pc-windows-msvc (see .cargo/config.toml).
+[workspace]
+
+[lib]
+name = "zrox_criminal_profile_selector"
+crate-type = ["cdylib"]
+
+[dependencies]
+zrox = { path = "../../../crates/zrox" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

@@ -1,0 +1,19 @@
+# Unlock Map (Leonida Atlas) configuration
+# Place next to zrox_unlock_map.dll in <game>/mods/
+
+[keys]
+# Open the in-game Leonida Atlas menu (avoids M, F4, F8, F10, F11)
+menu = "F12"
+# Quick-toggle all Leonida landmark & region blips on the map
+toggle_reveal = "Shift+M"
+
+[mod]
+# Automatically reveal all enabled Leonida landmark blips when entering the world
+auto_reveal = false
+# Draw circular region outlines around the 6 major Leonida regions
+show_region_rings = false
+# Show a subtle subtitle banner when entering a major Leonida region
+region_banners = true
+# Comma-separated list of enabled region slugs (or "all")
+# Valid: vice_city, leonida_keys, grassrivers, port_gellhorn, ambrosia, mount_kalaga
+enabled_regions = "all"

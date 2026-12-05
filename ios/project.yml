@@ -1,0 +1,60 @@
+# XcodeGen project for the GTA6Lens iPhone app.
+# GitHub Actions turns this into an Xcode project and builds an unsigned
+# .ipa, which Sideloadly / AltStore sign with your own Apple ID.
+name: GTA6Lens
+options:
+  bundleIdPrefix: app.gta6lens
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  GTA6Lens:
+    type: application
+    platform: iOS
+    sources:
+      - GTA6Lens
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.gta6lens.camera
+        PRODUCT_NAME: GTA6Lens
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: GTA6Lens/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+    info:
+      path: GTA6Lens/Info.plist
+      properties:
+        CFBundleDisplayName: GTA6Lens
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIStatusBarHidden: true
+        UIRequiresFullScreen: true
+        UIRequiredDeviceCapabilities: [arm64, arkit]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: >-
+          GTA6Lens uses the camera for ARKit tracking only, so the game
+          camera follows how you move and turn the phone. It also scans the
+          pairing QR code. Nothing is recorded or sent.
+        NSLocalNetworkUsageDescription: >-
+          GTA6Lens connects to the GTA6Lens app on your PC over your
+          Wi-Fi for the live view and camera control.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: app.gta6lens.camera
+            CFBundleURLSchemes: [gta6lens]

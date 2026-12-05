@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Keyboard &amp; Mouse Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --surface-hi: rgba(255, 255, 255, 0.07);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 11px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .top-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-copy strong { display: block; font-size: 12.5px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 38px; height: 21px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(17px); }
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 2px 0;
+  }
+  .preset-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: end;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  input[type="text"], select {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--pink); }
+  .hint-bar {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    background: rgba(34, 211, 238, 0.06);
+    border: 1px solid rgba(34, 211, 238, 0.18);
+    border-radius: 9px;
+    padding: 8px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .hint-bar code {
+    color: var(--cyan);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 11px;
+  }
+  details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 14px;
+  }
+  details.hidden { display: none; }
+  summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  .sum-left { display: flex; align-items: center; gap: 8px; }
+  .sum-title {
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    font-size: 11px;
+    color: var(--cyan);
+  }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-dim);
+  }
+  .badge.mod {
+    background: rgba(255, 62, 138, 0.16);
+    color: var(--pink);
+  }
+  .sum-chevron { color: var(--text-muted); font-size: 14px; font-weight: 700; }
+  details[open] .sum-chevron { color: var(--cyan); }
+  details[open] summary { margin-bottom: 10px; }
+  .bind-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px 10px;
+  }
+  @media (max-width: 560px) {
+    .bind-list, .preset-bar { grid-template-columns: 1fr; }
+  }
+  .bind-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(10, 12, 19, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .bind-row:hover {
+    background: rgba(10, 12, 19, 0.72);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .bind-row.hidden { display: none; }
+  .bind-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mod-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .bind-row.modified .mod-dot { opacity: 1; }
+  .bind-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .key-btn {
+    min-width: 78px;
+    max-width: 148px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border-hi);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .key-btn:hover {
+    border-color: var(--cyan);
+    background: rgba(34, 211, 238, 0.1);
+  }
+  .key-btn.unbound {
+    color: var(--text-muted);
+    font-style: italic;
+    font-weight: 500;
+  }
+  .key-btn.capturing {
+    min-width: 120px;
+    border-color: var(--pink);
+    background: rgba(255, 62, 138, 0.18);
+    color: #fff;
+    animation: pulse 1s infinite alternate;
+  }
+  @keyframes pulse {
+    from { box-shadow: 0 0 0 0 rgba(255, 62, 138, 0.45); }
+    to { box-shadow: 0 0 0 4px rgba(255, 62, 138, 0.05); }
+  }
+  .clear-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .clear-btn:hover {
+    color: var(--pink);
+    background: rgba(255, 62, 138, 0.12);
+    border-color: rgba(255, 62, 138, 0.3);
+  }
+  .empty-search {
+    display: none;
+    text-align: center;
+    padding: 18px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  .empty-search.visible { display: block; }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+    flex-wrap: wrap;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button.btn-primary, button.btn-ghost {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s ease, transform 0.1s ease, background 0.15s ease;
+  }
+  button.btn-primary:active, button.btn-ghost:active { transform: translateY(1px); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card top-controls">
+      <div class="section-title">Keyboard &amp; Mouse Controls</div>
+
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Enabled</strong>
+          <span>Native semantic Keyboard &amp; Mouse input injection</span>
+        </div>
+        <label class="switch">
+          <input id="enabled" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Dynamic K&amp;M Prompts</strong>
+          <span>Rewrite on-screen Xbox button hints into your active key bindings</span>
+        </div>
+        <label class="switch">
+          <input id="prompts" type="checkbox" checked />
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="preset-bar">
+        <div class="field">
+          <label for="layout">Layout Preset</label>
+          <select id="layout">
+            <option value="default">Default (WASD + LMB/RMB)</option>
+            <option value="classic">Classic (GTA V Style)</option>
+            <option value="left-handed">Left-Handed (Arrows + Swapped Mouse)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="search">Search Bindings</label>
+          <input id="search" type="text" placeholder="Filter by action or key (e.g. Jump, Space)..." />
+        </div>
+      </div>
+    </div>
+
+    <div class="hint-bar">
+      <span>Click any keycap to rebind (keyboard, mouse buttons, or scroll wheel).</span>
+      <span><code>Esc</code> cancels &bull; Right-click or <code>&times;</code> unbinds</span>
+    </div>
+
+    <div id="sections" class="stack"></div>
+    <div id="emptySearch" class="empty-search">No bindings match your search.</div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_kbm.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset to Preset</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const SECTIONS = [
+    {
+      id: "movement",
+      title: "Movement",
+      open: true,
+      items: [
+        ["bind_move_forward", "Move Forward"],
+        ["bind_move_back", "Move Back"],
+        ["bind_move_left", "Strafe Left"],
+        ["bind_move_right", "Strafe Right"],
+      ]
+    },
+    {
+      id: "onfoot",
+      title: "On-Foot & Combat",
+      open: true,
+      items: [
+        ["bind_shoot", "Shoot / Primary Attack"],
+        ["bind_aim", "Aim / Lock-On"],
+        ["bind_jump", "Jump / Climb"],
+        ["bind_sprint", "Sprint"],
+        ["bind_crouch", "Crouch"],
+        ["bind_dive", "Dive"],
+        ["bind_reload", "Reload"],
+        ["bind_cover", "Take Cover"],
+        ["bind_weapon_wheel", "Weapon Wheel"],
+        ["bind_interact", "Interact / Context"],
+        ["bind_enter_vehicle", "Enter Vehicle / Pickup"],
+        ["bind_melee_attack", "Melee Attack"],
+        ["bind_melee_block", "Melee Block"],
+        ["bind_look_behind", "Look Behind"],
+        ["bind_special", "Special / Detonate"],
+        ["bind_switch_shoulder", "Switch Shoulder (Aim)"],
+        ["bind_sniper_zoom_in", "Zoom In / Next Weapon"],
+        ["bind_sniper_zoom_out", "Zoom Out / Prev Weapon"],
+      ]
+    },
+    {
+      id: "vehicle",
+      title: "Vehicle",
+      open: false,
+      items: [
+        ["bind_veh_accel", "Accelerate"],
+        ["bind_veh_brake", "Brake / Reverse"],
+        ["bind_veh_steer_left", "Steer Left"],
+        ["bind_veh_steer_right", "Steer Right"],
+        ["bind_veh_handbrake", "Handbrake"],
+        ["bind_veh_shoot", "Vehicle Shoot"],
+        ["bind_veh_aim", "Vehicle Aim"],
+        ["bind_veh_weapon_cycle", "Cycle Vehicle Weapon"],
+        ["bind_veh_melee", "Vehicle Duck / Melee"],
+        ["bind_veh_horn", "Horn"],
+        ["bind_veh_headlights", "Headlights"],
+        ["bind_veh_look_behind", "Vehicle Look Behind"],
+        ["bind_veh_radio_next", "Radio Wheel / Next"],
+        ["bind_veh_radio_prev", "Radio Prev"],
+        ["bind_veh_cinematic", "Cinematic Camera"],
+        ["bind_veh_indicator_left", "Left Indicator"],
+        ["bind_veh_indicator_right", "Right Indicator"],
+      ]
+    },
+    {
+      id: "global",
+      title: "Global & Phone",
+      open: false,
+      items: [
+        ["bind_pause", "Pause Menu"],
+        ["bind_map", "Map"],
+        ["bind_camera_switch", "Switch Camera"],
+        ["bind_phone_open", "Open Phone"],
+        ["bind_phone_up", "Phone Up"],
+        ["bind_phone_down", "Phone Down"],
+        ["bind_phone_left", "Phone Left"],
+        ["bind_phone_right", "Phone Right"],
+        ["bind_phone_accept", "Phone Accept"],
+        ["bind_phone_back", "Phone Back / Close"],
+        ["bind_menu_select", "Menu Select"],
+        ["bind_menu_back", "Menu Back"],
+        ["bind_character_wheel", "Character Wheel"],
+      ]
+    }
+  ];
+
+  const DEFAULT_PRESET = {
+    bind_move_forward: "W",
+    bind_move_back: "S",
+    bind_move_left: "A",
+    bind_move_right: "D",
+    bind_shoot: "LMB",
+    bind_aim: "RMB",
+    bind_jump: "Space",
+    bind_sprint: "Shift",
+    bind_crouch: "C",
+    bind_dive: "Ctrl",
+    bind_reload: "R",
+    bind_cover: "Q",
+    bind_weapon_wheel: "Tab",
+    bind_interact: "E",
+    bind_enter_vehicle: "F",
+    bind_melee_attack: "V",
+    bind_melee_block: "RMB",
+    bind_look_behind: "MMB",
+    bind_special: "G",
+    bind_switch_shoulder: "LAlt",
+    bind_sniper_zoom_in: "WheelUp",
+    bind_sniper_zoom_out: "WheelDown",
+    bind_veh_accel: "W",
+    bind_veh_brake: "S",
+    bind_veh_steer_left: "A",
+    bind_veh_steer_right: "D",
+    bind_veh_handbrake: "Space",
+    bind_veh_shoot: "LMB",
+    bind_veh_aim: "RMB",
+    bind_veh_weapon_cycle: "Tab",
+    bind_veh_melee: "V",
+    bind_veh_horn: "E",
+    bind_veh_headlights: "H",
+    bind_veh_look_behind: "C",
+    bind_veh_radio_next: "Z",
+    bind_veh_radio_prev: "None",
+    bind_veh_cinematic: "None",
+    bind_veh_indicator_left: ",",
+    bind_veh_indicator_right: ".",
+    bind_pause: "Esc",
+    bind_map: "M",
+    bind_camera_switch: "M",
+    bind_phone_open: "T",
+    bind_phone_up: "Up",
+    bind_phone_down: "Down",
+    bind_phone_left: "Left",
+    bind_phone_right: "Right",
+    bind_phone_accept: "Enter",
+    bind_phone_back: "Backspace",
+    bind_menu_select: "Enter",
+    bind_menu_back: "Backspace",
+    bind_character_wheel: "N",
+  };
+
+  const PRESETS = {
+    default: { ...DEFAULT_PRESET },
+    classic: {
+      ...DEFAULT_PRESET,
+      bind_crouch: "Ctrl",
+      bind_melee_attack: "R",
+      bind_melee_block: "Space",
+      bind_veh_melee: "R",
+    },
+    "left-handed": {
+      ...DEFAULT_PRESET,
+      bind_move_forward: "Up",
+      bind_move_back: "Down",
+      bind_move_left: "Left",
+      bind_move_right: "Right",
+      bind_shoot: "RMB",
+      bind_aim: "LMB",
+      bind_sprint: "RShift",
+      bind_crouch: "RCtrl",
+      bind_dive: "RCtrl",
+      bind_cover: "RAlt",
+      bind_weapon_wheel: "Backspace",
+      bind_melee_attack: "Enter",
+      bind_melee_block: "LMB",
+      bind_veh_accel: "Up",
+      bind_veh_brake: "Down",
+      bind_veh_steer_left: "Left",
+      bind_veh_steer_right: "Right",
+      bind_veh_shoot: "RMB",
+      bind_veh_aim: "LMB",
+      bind_veh_weapon_cycle: "Backspace",
+      bind_veh_melee: "Enter",
+      bind_veh_horn: "RShift",
+      bind_veh_headlights: "RAlt",
+      bind_veh_look_behind: "Num0",
+      bind_phone_up: "None",
+      bind_phone_down: "None",
+      bind_phone_left: "None",
+      bind_phone_right: "None",
+      bind_phone_accept: "None",
+      bind_phone_back: "None",
+    }
+  };
+
+  const DISPLAY_MAP = {
+    WheelUp: "Scroll Up",
+    WheelDown: "Scroll Down",
+    XButton1: "Mouse4",
+    XButton2: "Mouse5",
+    None: "Unbound",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let state = {
+    enabled: true,
+    prompts: true,
+    layout: "default",
+    binds: { ...PRESETS.default },
+  };
+  let capturingKey = null;
+
+  function displayBind(val) {
+    if (!val || val === "None") return "Unbound";
+    return DISPLAY_MAP[val] || val;
+  }
+
+  function normalizeLayout(raw) {
+    const t = String(raw || "default").trim().toLowerCase();
+    if (t === "classic") return "classic";
+    if (t === "left-handed" || t === "left" || t === "lefthanded" || t === "lh") return "left-handed";
+    return "default";
+  }
+
+  function parseBool(v, fallback) {
+    if (typeof v === "boolean") return v;
+    if (v === undefined || v === null) return fallback;
+    const t = String(v).trim().toLowerCase();
+    if (t === "0" || t === "false" || t === "off") return false;
+    if (t === "1" || t === "true" || t === "on") return true;
+    return fallback;
+  }
+
+  function codeToBind(e) {
+    const c = e.code || "";
+    if (/^Key([A-Z])$/.test(c)) return c.slice(3);
+    if (/^Digit([0-9])$/.test(c)) return c.slice(5);
+    if (/^Numpad([0-9])$/.test(c)) return "Num" + c.slice(6);
+    if (/^F([1-9]|1[0-2])$/.test(c)) return c;
+    const map = {
+      Space: "Space",
+      ShiftLeft: "LShift",
+      ShiftRight: "RShift",
+      ControlLeft: "LCtrl",
+      ControlRight: "RCtrl",
+      AltLeft: "LAlt",
+      AltRight: "RAlt",
+      Tab: "Tab",
+      Enter: "Enter",
+      NumpadEnter: "Enter",
+      Backspace: "Backspace",
+      ArrowUp: "Up",
+      ArrowDown: "Down",
+      ArrowLeft: "Left",
+      ArrowRight: "Right",
+      Insert: "Insert",
+      Delete: "Delete",
+      Home: "Home",
+      End: "End",
+      PageUp: "PageUp",
+      PageDown: "PageDown",
+      CapsLock: "CapsLock",
+      Comma: ",",
+      Period: ".",
+      Slash: "/",
+      Semicolon: ";",
+      Quote: "'",
+      BracketLeft: "[",
+      BracketRight: "]",
+      Minus: "-",
+      Equal: "=",
+      Backquote: "`",
+      Backslash: "\\",
+    };
+    return map[c] || null;
+  }
+
+  function mouseButtonToBind(button) {
+    return ["LMB", "MMB", "RMB", "Mouse4", "Mouse5"][button] || null;
+  }
+
+  function buildUI() {
+    const container = $("sections");
+    container.innerHTML = "";
+    for (const sec of SECTIONS) {
+      const details = document.createElement("details");
+      details.dataset.section = sec.id;
+      if (sec.open) details.open = true;
+
+      const summary = document.createElement("summary");
+      summary.innerHTML =
+        `<span class="sum-left">` +
+          `<span class="sum-title">${sec.title}</span>` +
+          `<span class="badge" id="badge-${sec.id}">${sec.items.length}</span>` +
+          `<span class="badge mod" id="mod-${sec.id}" style="display:none"></span>` +
+        `</span>` +
+        `<span class="sum-chevron">+</span>`;
+      details.appendChild(summary);
+
+      details.addEventListener("toggle", () => {
+        summary.querySelector(".sum-chevron").textContent = details.open ? "−" : "+";
+      });
+      summary.querySelector(".sum-chevron").textContent = details.open ? "−" : "+";
+
+      const list = document.createElement("div");
+      list.className = "bind-list";
+
+      for (const [key, label] of sec.items) {
+        const row = document.createElement("div");
+        row.className = "bind-row";
+        row.dataset.key = key;
+        row.dataset.label = label.toLowerCase();
+
+        const lbl = document.createElement("div");
+        lbl.className = "bind-label";
+        lbl.title = label;
+        lbl.innerHTML = `<span class="mod-dot"></span><span>${label}</span>`;
+
+        const ctrls = document.createElement("div");
+        ctrls.className = "bind-controls";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "key-btn";
+        btn.id = "btn-" + key;
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          startCapture(key);
+        });
+        btn.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (capturingKey) stopCapture();
+          setBind(key, "None");
+        });
+
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "clear-btn";
+        clearBtn.title = "Unbind (set to None)";
+        clearBtn.textContent = "×";
+        clearBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (capturingKey) stopCapture();
+          setBind(key, "None");
+        });
+
+        ctrls.appendChild(btn);
+        ctrls.appendChild(clearBtn);
+        row.appendChild(lbl);
+        row.appendChild(ctrls);
+        list.appendChild(row);
+      }
+
+      details.appendChild(list);
+      container.appendChild(details);
+    }
+  }
+
+  function renderAll() {
+    $("enabled").checked = state.enabled;
+    $("prompts").checked = state.prompts;
+    $("layout").value = state.layout;
+
+    const preset = PRESETS[state.layout] || PRESETS.default;
+    for (const sec of SECTIONS) {
+      let modCount = 0;
+      for (const [key] of sec.items) {
+        const val = state.binds[key] ?? preset[key] ?? "None";
+        const isMod = val !== (preset[key] ?? "None");
+        if (isMod) modCount++;
+        const btn = $("btn-" + key);
+        const row = btn ? btn.closest(".bind-row") : null;
+        if (!btn || !row) continue;
+        row.classList.toggle("modified", isMod);
+        if (capturingKey === key) {
+          btn.textContent = "Press any key...";
+          btn.className = "key-btn capturing";
+        } else {
+          btn.textContent = displayBind(val);
+          btn.className = "key-btn" + (val === "None" ? " unbound" : "");
+        }
+      }
+      const modBadge = $("mod-" + sec.id);
+      if (modBadge) {
+        if (modCount > 0) {
+          modBadge.textContent = modCount + " custom";
+          modBadge.style.display = "inline-block";
+        } else {
+          modBadge.style.display = "none";
+        }
+      }
+    }
+    applyFilter();
+  }
+
+  function setBind(key, value) {
+    state.binds[key] = value;
+    renderAll();
+  }
+
+  function startCapture(key) {
+    if (capturingKey === key) {
+      stopCapture();
+      return;
+    }
+    capturingKey = key;
+    renderAll();
+    window.addEventListener("keydown", onCaptureKey, true);
+    window.addEventListener("mousedown", onCaptureMouse, true);
+    window.addEventListener("wheel", onCaptureWheel, { capture: true, passive: false });
+    window.addEventListener("contextmenu", onCaptureContextMenu, true);
+  }
+
+  function stopCapture() {
+    capturingKey = null;
+    window.removeEventListener("keydown", onCaptureKey, true);
+    window.removeEventListener("mousedown", onCaptureMouse, true);
+    window.removeEventListener("wheel", onCaptureWheel, { capture: true });
+    window.removeEventListener("contextmenu", onCaptureContextMenu, true);
+    renderAll();
+  }
+
+  function onCaptureKey(e) {
+    if (!capturingKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.code === "Escape") {
+      stopCapture();
+      return;
+    }
+    const b = codeToBind(e);
+    if (b) {
+      const k = capturingKey;
+      stopCapture();
+      setBind(k, b);
+    }
+  }
+
+  function onCaptureMouse(e) {
+    if (!capturingKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const b = mouseButtonToBind(e.button);
+    if (b) {
+      const k = capturingKey;
+      stopCapture();
+      setBind(k, b);
+    }
+  }
+
+  function onCaptureWheel(e) {
+    if (!capturingKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.deltaY === 0) return;
+    const k = capturingKey;
+    const b = e.deltaY < 0 ? "WheelUp" : "WheelDown";
+    stopCapture();
+    setBind(k, b);
+  }
+
+  function onCaptureContextMenu(e) {
+    if (!capturingKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function applyFilter() {
+    const q = ($("search").value || "").trim().toLowerCase();
+    let totalVisible = 0;
+    for (const sec of SECTIONS) {
+      const details = document.querySelector(`details[data-section="${sec.id}"]`);
+      if (!details) continue;
+      let secVisible = 0;
+      for (const [key, label] of sec.items) {
+        const row = details.querySelector(`.bind-row[data-key="${key}"]`);
+        if (!row) continue;
+        const val = state.binds[key] || "None";
+        const match =
+          !q ||
+          label.toLowerCase().includes(q) ||
+          key.toLowerCase().includes(q) ||
+          val.toLowerCase().includes(q) ||
+          displayBind(val).toLowerCase().includes(q);
+        row.classList.toggle("hidden", !match);
+        if (match) secVisible++;
+      }
+      details.classList.toggle("hidden", secVisible === 0);
+      if (q && secVisible > 0) details.open = true;
+      totalVisible += secVisible;
+    }
+    $("emptySearch").classList.toggle("visible", totalVisible === 0);
+  }
+
+  function applyConfig(parsed) {
+    const mod = (parsed && parsed.mod) || {};
+    state.enabled = parseBool(mod.enabled, true);
+    state.prompts = parseBool(mod.prompts, true);
+    state.layout = normalizeLayout(mod.layout);
+    const preset = PRESETS[state.layout] || PRESETS.default;
+    state.binds = { ...preset };
+    for (const sec of SECTIONS) {
+      for (const [key] of sec.items) {
+        if (mod[key] !== undefined && mod[key] !== null && String(mod[key]).trim() !== "") {
+          state.binds[key] = String(mod[key]).trim();
+        }
+      }
+    }
+    renderAll();
+  }
+
+  function collectParsed() {
+    const preset = PRESETS[state.layout] || PRESETS.default;
+    const mod = {
+      enabled: $("enabled").checked,
+      prompts: $("prompts").checked,
+      layout: state.layout,
+    };
+    for (const sec of SECTIONS) {
+      for (const [key] of sec.items) {
+        const val = state.binds[key] ?? preset[key] ?? "None";
+        if (val !== (preset[key] ?? "None")) {
+          mod[key] = val;
+        }
+      }
+    }
+    return { mod };
+  }
+
+  buildUI();
+  renderAll();
+
+  $("enabled").addEventListener("change", () => { state.enabled = $("enabled").checked; });
+  $("prompts").addEventListener("change", () => { state.prompts = $("prompts").checked; });
+  $("layout").addEventListener("change", () => {
+    if (capturingKey) stopCapture();
+    state.layout = normalizeLayout($("layout").value);
+    state.binds = { ...(PRESETS[state.layout] || PRESETS.default) };
+    renderAll();
+  });
+  $("search").addEventListener("input", applyFilter);
+
+  $("resetBtn").addEventListener("click", () => {
+    if (capturingKey) stopCapture();
+    state.binds = { ...(PRESETS[state.layout] || PRESETS.default) };
+    renderAll();
+  });
+
+  $("saveBtn").addEventListener("click", () => {
+    if (capturingKey) stopCapture();
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_kbm.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  window.zroxMod.onConfig((_raw, parsed) => applyConfig(parsed));
+</script>
+</body>
+</html>

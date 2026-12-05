@@ -1,0 +1,47 @@
+GTA6Lens includes the following third-party software. GTA6Lens itself
+is licensed under the GNU General Public License version 3 or later (LICENSE.txt);
+the parts below keep their own licenses and are NOT covered by GTA6Lens's
+license.
+
+GTA6Lens's camera mod and loader (_internal\vendor\companion\gta6lens_cam.dll
+and gta6lens-inject.exe) are part of GTA6Lens (GPL 3 or later), built from mod\ and
+injector\ in the source. They include:
+
+Z-ROX (the mod framework, its runtime and its injector)
+  License: GNU General Public License version 3 or later.
+  Full text: third_party\zrox\LICENSE in the source;
+  https://www.gnu.org/licenses/gpl-3.0.html
+  Source code: third_party\zrox\ in the GTA6Lens source (the loader is a
+  modified copy of zrox-inject).
+
+libm (Rust crate, used by the camera mod)
+  License: MIT or Apache License 2.0. https://github.com/rust-lang/libm
+
+FFmpeg 9.0.2 (_internal\vendor\ffmpeg)
+  Build: "essentials" build from https://www.gyan.dev/ffmpeg/builds/
+  License: GNU General Public License version 3 (this build enables GPL
+  components). Full text: https://www.gnu.org/licenses/gpl-3.0.html
+  Source code: https://ffmpeg.org/download.html (release 9.0.2) and the
+  build configuration published at https://www.gyan.dev/ffmpeg/builds/
+  ffmpeg.exe and ffprobe.exe are unmodified and run as separate programs.
+
+MediaMTX 1.21.2 (_internal\vendor\mediamtx)
+  License: MIT. Full text: _internal\vendor\mediamtx\LICENSE
+  Source code: https://github.com/bluenviron/mediamtx
+
+Python 3.12 and its standard library
+  License: Python Software Foundation License. https://docs.python.org/3/license.html
+
+PySide6 / Qt 6
+  License: GNU Lesser General Public License version 3.
+  https://www.qt.io/licensing/  Source: https://code.qt.io/
+
+aiohttp (Apache License 2.0), qrcode (BSD), Pillow (MIT-CMU),
+PyAudioWPatch (MIT), PyInstaller bootloader (GPL 2.0 with exception)
+  License texts: https://github.com/aio-libs/aiohttp, https://github.com/lincolnloop/python-qrcode,
+  https://github.com/python-pillow/Pillow, https://github.com/s0d3s/PyAudioWPatch,
+  https://github.com/pyinstaller/pyinstaller
+
+three.js (the DeviceOrientation-to-camera conversion in web	racking.js)
+  License: MIT. Copyright 2010-2026 three.js authors.
+  Source code: https://github.com/mrdoob/three.js

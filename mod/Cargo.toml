@@ -1,0 +1,30 @@
+[package]
+name = "gta6lens-cam"
+description = "GTA6Lens camera mod: shows GTA6Lens's phone camera in GTA VI (a Z-ROX mod)."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A Z-ROX mod is its own workspace, always built for x86_64-pc-windows-msvc (.cargo/config.toml).
+[workspace]
+
+[lib]
+name = "gta6lens_cam"
+crate-type = ["cdylib"]
+
+[dependencies]
+zrox = { path = "../third_party/zrox/crates/zrox" }
+zrox-rt = { path = "../third_party/zrox/crates/zrox-rt" }
+libm = "0.2"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

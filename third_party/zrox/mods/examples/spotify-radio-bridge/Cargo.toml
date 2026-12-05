@@ -1,0 +1,23 @@
+[package]
+name = "zrox-spotify-bridge"
+description = "Companion Spotify OAuth + Web API bridge for the Z-ROX Spotify Radio mod."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

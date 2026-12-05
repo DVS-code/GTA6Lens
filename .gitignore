@@ -1,0 +1,47 @@
+__pycache__/
+*.pyc
+
+# Builds and releases
+build/
+dist/
+releases/
+build_log*.txt
+GTA6Lens-selftest.txt
+
+# Local data (recordings, game sessions, certificates)
+Recordings/
+session/
+tls/
+auto.crt
+auto.key
+
+# Large runtimes: run packaging\fetch-runtimes.ps1 after cloning
+vendor/ffmpeg/*.exe
+vendor/mediamtx/mediamtx.exe
+
+# iPhone app build output
+ios/GTA6Lens.xcodeproj/
+ios/build/
+ios/Payload/
+*.ipa
+xcodebuild.log
+.DS_Store
+
+# GitHub release staging (its own repo)
+GTA6Lens-GitHub/
+
+# Rust build output (mod/, injector/, third_party/zrox)
+target/
+
+# Local launch helpers and their logs (this PC only)
+launch/
+
+# Downloaded iPhone build
+iPhone/
+
+# Built camera mod and loader: build-native.bat makes them; releases carry them
+vendor/companion/*.dll
+vendor/companion/*.exe
+
+# Parked work for a later version (not part of the source release)
+later/

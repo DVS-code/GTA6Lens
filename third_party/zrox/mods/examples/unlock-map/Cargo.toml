@@ -1,0 +1,28 @@
+[package]
+name = "zrox-unlock-map"
+description = "Reveal and explore the State of Leonida with toggleable region/landmark blips, GPS waypoints, and fast travel."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A mod is its own workspace: it is always built for x86_64-pc-windows-msvc (see .cargo/config.toml).
+[workspace]
+
+[lib]
+name = "zrox_unlock_map"
+crate-type = ["cdylib"]
+
+[dependencies]
+zrox = { path = "../../../crates/zrox" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true

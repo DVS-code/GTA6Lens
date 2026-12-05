@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Criminal Profile Selector Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .toggle-list { display: flex; flex-direction: column; gap: 11px; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-copy strong { display: block; font-size: 13px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(18px); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 11px; font-weight: 500; color: var(--text-dim); }
+  input[type="text"], select {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input:focus, select:focus { border-color: var(--pink); }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .preset-desc {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 12px;
+  }
+  .preview code { color: var(--cyan); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="toggle-list">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Auto-Apply on Game Start</strong>
+            <span>Apply your saved profile automatically when entering the world (off by default so saves stay untouched)</span>
+          </div>
+          <label class="switch">
+            <input id="auto_apply" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Lock Profile While Active</strong>
+            <span>Re-apply Criminal Status &amp; Relationship Level every 2 seconds so story events don't drift them</span>
+          </div>
+          <label class="switch">
+            <input id="lock_profile" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Criminal Profile &amp; Relationship</div>
+      <div class="grid">
+        <div class="field full">
+          <label for="preset">Quick Preset</label>
+          <select id="preset">
+            <option value="clean_citizen">Clean Citizen</option>
+            <option value="street_hustler">Street Hustler</option>
+            <option value="wanted_outlaw">Wanted Outlaw</option>
+            <option value="mastermind">Mastermind</option>
+            <option value="unhinged_psycho">Unhinged Psycho</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="criminal_status">Criminal Status (Temperament)</label>
+          <select id="criminal_status">
+            <option value="psycho">1/4 — Psycho</option>
+            <option value="violent">2/4 — Violent</option>
+            <option value="hardened">3/4 — Hardened</option>
+            <option value="professional">4/4 — Professional</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="relationship_level">Jason &amp; Lucia Relationship</label>
+          <select id="relationship_level">
+            <option value="running_on_empty">1/4 — Running on Empty</option>
+            <option value="not_so_hot">2/4 — Not So Hot</option>
+            <option value="crazy_in_love">3/4 — Crazy in Love</option>
+            <option value="hot_together">4/4 — Hot Together</option>
+          </select>
+        </div>
+      </div>
+      <p id="presetDesc" class="preset-desc"></p>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Police &amp; Controls</div>
+      <div class="grid">
+        <div class="field">
+          <label for="wanted_level">Wanted Level (0–6)</label>
+          <select id="wanted_level">
+            <option value="0">0 Stars (Clean)</option>
+            <option value="1">1 Star</option>
+            <option value="2">2 Stars</option>
+            <option value="3">3 Stars</option>
+            <option value="4">4 Stars</option>
+            <option value="5">5 Stars</option>
+            <option value="6">6 Stars (Max)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="max_wanted_level">Max Wanted Cap (0–6)</label>
+          <select id="max_wanted_level">
+            <option value="0">0 (Never Wanted)</option>
+            <option value="1">1 Star Max</option>
+            <option value="2">2 Stars Max</option>
+            <option value="3">3 Stars Max</option>
+            <option value="4">4 Stars Max</option>
+            <option value="5">5 Stars Max</option>
+            <option value="6">6 Stars Max (Default)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="menu">In-Game Menu Hotkey</label>
+          <input id="menu" type="text" class="mono" value="F6" placeholder="F6" />
+        </div>
+
+        <div class="field" style="justify-content: flex-end;">
+          <div class="toggle-row" style="padding: 5px 0;">
+            <div class="toggle-copy">
+              <strong>Police Ignore Crimes</strong>
+              <span>Crimes add no wanted level</span>
+            </div>
+            <label class="switch">
+              <input id="ignored_by_police" type="checkbox" checked />
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview">
+      <span>Profile: <code id="previewText">Clean Citizen · Professional · Hot Together · 0/0★</code></span>
+      <span id="previewBadge" class="pill">Manual (F6)</span>
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_criminal_profile_selector.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const PRESETS = {
+    clean_citizen: {
+      label: "Clean Citizen",
+      desc: "Professional (4/4), Hot Together (4/4), 0 stars, police ignore crimes.",
+      criminal_status: "professional",
+      relationship_level: "hot_together",
+      wanted_level: 0,
+      max_wanted_level: 0,
+      ignored_by_police: true
+    },
+    street_hustler: {
+      label: "Street Hustler",
+      desc: "Hardened (3/4), Crazy in Love (3/4), 1 star (max 4), normal police.",
+      criminal_status: "hardened",
+      relationship_level: "crazy_in_love",
+      wanted_level: 1,
+      max_wanted_level: 4,
+      ignored_by_police: false
+    },
+    wanted_outlaw: {
+      label: "Wanted Outlaw",
+      desc: "Violent (2/4), Not So Hot (2/4), 4-star active pursuit (max 6).",
+      criminal_status: "violent",
+      relationship_level: "not_so_hot",
+      wanted_level: 4,
+      max_wanted_level: 6,
+      ignored_by_police: false
+    },
+    mastermind: {
+      label: "Mastermind",
+      desc: "Professional (4/4), Crazy in Love (3/4), 0 stars, police ignore crimes.",
+      criminal_status: "professional",
+      relationship_level: "crazy_in_love",
+      wanted_level: 0,
+      max_wanted_level: 6,
+      ignored_by_police: true
+    },
+    unhinged_psycho: {
+      label: "Unhinged Psycho",
+      desc: "Psycho (1/4), Running on Empty (1/4), 5-star chaos (max 6).",
+      criminal_status: "psycho",
+      relationship_level: "running_on_empty",
+      wanted_level: 5,
+      max_wanted_level: 6,
+      ignored_by_police: false
+    }
+  };
+
+  const CRIM_LABELS = {
+    psycho: "Psycho",
+    violent: "Violent",
+    hardened: "Hardened",
+    professional: "Professional"
+  };
+
+  const REL_LABELS = {
+    running_on_empty: "Running on Empty",
+    not_so_hot: "Not So Hot",
+    crazy_in_love: "Crazy in Love",
+    hot_together: "Hot Together"
+  };
+
+  const DEFAULTS = {
+    keys: { menu: "F6" },
+    mod: {
+      auto_apply: false,
+      lock_profile: false,
+      preset: "clean_citizen",
+      criminal_status: "professional",
+      relationship_level: "hot_together",
+      wanted_level: 0,
+      max_wanted_level: 0,
+      ignored_by_police: true
+    }
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function detectPreset() {
+    const cur = {
+      criminal_status: $("criminal_status").value,
+      relationship_level: $("relationship_level").value,
+      wanted_level: parseInt($("wanted_level").value, 10) || 0,
+      max_wanted_level: parseInt($("max_wanted_level").value, 10) || 0,
+      ignored_by_police: $("ignored_by_police").checked
+    };
+    for (const [key, p] of Object.entries(PRESETS)) {
+      if (
+        p.criminal_status === cur.criminal_status &&
+        p.relationship_level === cur.relationship_level &&
+        p.wanted_level === cur.wanted_level &&
+        p.max_wanted_level === cur.max_wanted_level &&
+        p.ignored_by_police === cur.ignored_by_police
+      ) {
+        return key;
+      }
+    }
+    return "custom";
+  }
+
+  function updatePreview() {
+    const presetKey = $("preset").value;
+    const presetInfo = PRESETS[presetKey];
+    const presetLabel = presetInfo ? presetInfo.label : "Custom";
+    const crim = CRIM_LABELS[$("criminal_status").value] || $("criminal_status").value;
+    const rel = REL_LABELS[$("relationship_level").value] || $("relationship_level").value;
+    const wanted = parseInt($("wanted_level").value, 10) || 0;
+    const maxWanted = parseInt($("max_wanted_level").value, 10) || 0;
+    const ignored = $("ignored_by_police").checked;
+    const menu = $("menu").value.trim() || "F6";
+    const autoApply = $("auto_apply").checked;
+
+    const heat = wanted === 0 && maxWanted === 0 && ignored
+      ? "Never Wanted"
+      : `${wanted}/${maxWanted}★` + (ignored ? " (Ign)" : "");
+
+    $("presetDesc").textContent = presetInfo
+      ? presetInfo.desc
+      : "Custom mix of Criminal Status, Relationship Level, and police heat.";
+    $("previewText").textContent = `${presetLabel} · ${crim} · ${rel} · ${heat}`;
+    $("previewBadge").textContent = autoApply ? "Auto-apply" : `Manual (${menu})`;
+    $("previewBadge").className = autoApply ? "pill on" : "pill";
+  }
+
+  function applyState(parsed) {
+    const keys = { ...DEFAULTS.keys, ...(parsed.keys || {}) };
+    const mod = { ...DEFAULTS.mod, ...(parsed.mod || {}) };
+
+    $("menu").value = keys.menu || "F6";
+    $("auto_apply").checked = Boolean(mod.auto_apply);
+    $("lock_profile").checked = Boolean(mod.lock_profile);
+
+    const preset = String(mod.preset || "clean_citizen");
+    if (PRESETS[preset] && mod.criminal_status === undefined) {
+      const p = PRESETS[preset];
+      $("criminal_status").value = p.criminal_status;
+      $("relationship_level").value = p.relationship_level;
+      $("wanted_level").value = String(p.wanted_level);
+      $("max_wanted_level").value = String(p.max_wanted_level);
+      $("ignored_by_police").checked = p.ignored_by_police;
+    } else {
+      $("criminal_status").value = CRIM_LABELS[mod.criminal_status] ? mod.criminal_status : "professional";
+      $("relationship_level").value = REL_LABELS[mod.relationship_level] ? mod.relationship_level : "hot_together";
+      $("wanted_level").value = String(Math.min(6, Math.max(0, parseInt(mod.wanted_level, 10) || 0)));
+      $("max_wanted_level").value = String(Math.min(6, Math.max(0, parseInt(mod.max_wanted_level, 10) || 0)));
+      $("ignored_by_police").checked = Boolean(mod.ignored_by_police);
+    }
+
+    $("preset").value = detectPreset();
+    updatePreview();
+  }
+
+  function collectParsed() {
+    let wanted = Math.min(6, Math.max(0, parseInt($("wanted_level").value, 10) || 0));
+    let maxWanted = Math.min(6, Math.max(0, parseInt($("max_wanted_level").value, 10) || 0));
+    if (wanted > maxWanted) maxWanted = wanted;
+
+    return {
+      keys: { menu: ($("menu").value || "F6").trim() },
+      mod: {
+        auto_apply: $("auto_apply").checked,
+        lock_profile: $("lock_profile").checked,
+        preset: detectPreset(),
+        criminal_status: $("criminal_status").value,
+        relationship_level: $("relationship_level").value,
+        wanted_level: wanted,
+        max_wanted_level: maxWanted,
+        ignored_by_police: $("ignored_by_police").checked
+      }
+    };
+  }
+
+  $("preset").addEventListener("change", () => {
+    const p = PRESETS[$("preset").value];
+    if (p) {
+      $("criminal_status").value = p.criminal_status;
+      $("relationship_level").value = p.relationship_level;
+      $("wanted_level").value = String(p.wanted_level);
+      $("max_wanted_level").value = String(p.max_wanted_level);
+      $("ignored_by_police").checked = p.ignored_by_police;
+    }
+    updatePreview();
+  });
+
+  function onFieldChange() {
+    const w = parseInt($("wanted_level").value, 10) || 0;
+    const mw = parseInt($("max_wanted_level").value, 10) || 0;
+    if (w > mw) $("max_wanted_level").value = String(w);
+    $("preset").value = detectPreset();
+    updatePreview();
+  }
+
+  for (const id of ["criminal_status", "relationship_level", "wanted_level", "max_wanted_level", "ignored_by_police"]) {
+    $(id).addEventListener("change", onFieldChange);
+  }
+  $("auto_apply").addEventListener("change", updatePreview);
+  $("lock_profile").addEventListener("change", updatePreview);
+  $("menu").addEventListener("input", updatePreview);
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_criminal_profile_selector.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => applyState(DEFAULTS));
+
+  applyState(DEFAULTS);
+  window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+</script>
+</body>
+</html>

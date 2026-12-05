@@ -1,0 +1,32 @@
+[package]
+name = "gta6lens-inject"
+description = "GTA6Lens: links the GTA6Lens camera mod into the running game (a fork of Z-ROX's zrox-inject)."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "gta6lens-inject"
+path = "src/main.rs"
+
+[dependencies]
+zrox-patch = { path = "../third_party/zrox/crates/zrox-patch" }
+zrox-layout = { path = "../third_party/zrox/crates/zrox-layout" }
+zrox-rt = { path = "../third_party/zrox/crates/zrox-rt" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_Memory",
+    "Win32_System_Kernel",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+] }
+
+[profile.release]
+opt-level = 2
+strip = true

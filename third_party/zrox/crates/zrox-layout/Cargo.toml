@@ -1,0 +1,9 @@
+[package]
+name = "zrox-layout"
+description = "The contract between zrox-patch and the Z-ROX runtime: the supported game build, the game addresses Z-ROX uses (each with signature bytes), struct offsets, and the link-block ABI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

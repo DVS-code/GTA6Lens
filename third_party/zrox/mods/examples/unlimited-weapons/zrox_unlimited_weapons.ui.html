@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Unlimited Weapons Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --surface-hi: rgba(255, 255, 255, 0.07);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-dim);
+  }
+  input[type="text"], input[type="number"], select {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input:focus, select:focus { border-color: var(--pink); }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .toggle-list { display: flex; flex-direction: column; gap: 11px; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-row + .toggle-row {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .toggle-copy strong { display: block; font-size: 12.5px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 38px; height: 21px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(17px); }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 12px;
+  }
+  .preview code { color: var(--cyan); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 14px;
+  }
+  summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--cyan); font-size: 15px; }
+  details[open] summary::after { content: "−"; }
+  details[open] summary { margin-bottom: 10px; color: var(--text); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+  }
+  button:active { transform: translateY(1px); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title">Startup &amp; Ammo Behavior</div>
+      <div class="toggle-list">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Unlimited Ammo on Start</strong>
+            <span>Off by default so gameplay isn't altered until you press <code>Shift+F7</code> or toggle in-game</span>
+          </div>
+          <label class="switch">
+            <input id="infinite_ammo" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Auto-Fill Clip (No Reload)</strong>
+            <span>Keep the held weapon's clip topped up automatically while Unlimited Ammo is ON</span>
+          </div>
+          <label class="switch">
+            <input id="auto_fill_clip" type="checkbox" checked />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Give All Weapons on Start</strong>
+            <span>Automatically grant every carryable weapon in the catalog when entering the world</span>
+          </div>
+          <label class="switch">
+            <input id="give_all_on_start" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Loadouts &amp; Refill Tuning</div>
+      <div class="grid">
+        <div class="field full">
+          <label for="default_preset">Startup Loadout Preset</label>
+          <select id="default_preset">
+            <option value="">None (keep current game weapons)</option>
+            <option value="street">Street (Pistols, Revolvers, SMGs, Melee, Throwables)</option>
+            <option value="assault">Assault (Rifles, Shotguns, Pistols, Throwables)</option>
+            <option value="sniper">Sniper (Snipers, Pistols, SMGs, Melee)</option>
+            <option value="heavy">Heavy / Explosives (Heavy, Machine Guns, Shotguns, Throwables)</option>
+            <option value="all">All Weapons (Full Catalog)</option>
+            <option value="custom1">Custom Slot 1</option>
+            <option value="custom2">Custom Slot 2</option>
+            <option value="custom3">Custom Slot 3</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="refill_interval_ms">Auto-Refill Interval (ms)</label>
+          <input id="refill_interval_ms" type="number" min="200" max="10000" step="100" value="1000" />
+        </div>
+        <div class="field">
+          <label for="default_ammo">Fallback Max Ammo</label>
+          <input id="default_ammo" type="number" min="1" max="99999" step="100" value="9999" />
+        </div>
+      </div>
+    </div>
+
+    <div class="preview">
+      <span>Menu: <code id="previewMenu">F7</code> · Give All: <code id="previewGiveAll">Ctrl+F7</code> · Cycle: <code id="previewCycle">Alt+F7</code></span>
+      <span id="previewBadge" class="pill">Safe Manual Start</span>
+    </div>
+
+    <details>
+      <summary>Action Hotkeys (F7 Chords)</summary>
+      <div class="grid-3">
+        <div class="field"><label for="menu">Open Menu</label><input id="menu" class="mono" type="text" value="F7" /></div>
+        <div class="field"><label for="give_all_weapons">Give All Weapons</label><input id="give_all_weapons" class="mono" type="text" value="Ctrl+F7" /></div>
+        <div class="field"><label for="toggle_infinite_ammo">Unlimited Ammo</label><input id="toggle_infinite_ammo" class="mono" type="text" value="Shift+F7" /></div>
+        <div class="field"><label for="cycle_loadout">Cycle Loadout</label><input id="cycle_loadout" class="mono" type="text" value="Alt+F7" /></div>
+        <div class="field"><label for="refill_ammo">One-Shot Refill</label><input id="refill_ammo" class="mono" type="text" value="none" placeholder="none" /></div>
+      </div>
+    </details>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_unlimited_weapons.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const DEFAULTS = {
+    keys: {
+      menu: "F7",
+      give_all_weapons: "Ctrl+F7",
+      toggle_infinite_ammo: "Shift+F7",
+      cycle_loadout: "Alt+F7",
+      refill_ammo: "none"
+    },
+    mod: {
+      infinite_ammo: false,
+      auto_fill_clip: true,
+      give_all_on_start: false,
+      default_preset: "",
+      refill_interval_ms: 1000,
+      default_ammo: 9999
+    }
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function updatePreview() {
+    $("previewMenu").textContent = ($("menu").value || DEFAULTS.keys.menu).trim();
+    $("previewGiveAll").textContent = ($("give_all_weapons").value || DEFAULTS.keys.give_all_weapons).trim();
+    $("previewCycle").textContent = ($("cycle_loadout").value || DEFAULTS.keys.cycle_loadout).trim();
+
+    const autoActive =
+      $("infinite_ammo").checked ||
+      $("give_all_on_start").checked ||
+      Boolean($("default_preset").value);
+
+    const badge = $("previewBadge");
+    badge.textContent = autoActive ? "Auto-Active on Start" : "Safe Manual Start";
+    badge.className = autoActive ? "pill on" : "pill";
+  }
+
+  function applyState(parsed) {
+    const keys = { ...DEFAULTS.keys, ...(parsed.keys || {}) };
+    const mod = { ...DEFAULTS.mod, ...(parsed.mod || {}) };
+
+    $("infinite_ammo").checked = Boolean(mod.infinite_ammo);
+    $("auto_fill_clip").checked = mod.auto_fill_clip !== undefined ? Boolean(mod.auto_fill_clip) : true;
+    $("give_all_on_start").checked = Boolean(mod.give_all_on_start);
+    $("default_preset").value = String(mod.default_preset || "");
+    $("refill_interval_ms").value = Number.isFinite(Number(mod.refill_interval_ms))
+      ? Number(mod.refill_interval_ms)
+      : DEFAULTS.mod.refill_interval_ms;
+    $("default_ammo").value = Number.isFinite(Number(mod.default_ammo))
+      ? Number(mod.default_ammo)
+      : DEFAULTS.mod.default_ammo;
+
+    for (const k of Object.keys(DEFAULTS.keys)) {
+      if ($(k)) $(k).value = keys[k] ?? DEFAULTS.keys[k];
+    }
+    updatePreview();
+  }
+
+  function collectParsed() {
+    const keys = {};
+    for (const k of Object.keys(DEFAULTS.keys)) {
+      keys[k] = ($(k).value || DEFAULTS.keys[k]).trim();
+    }
+    const mod = {
+      infinite_ammo: $("infinite_ammo").checked,
+      auto_fill_clip: $("auto_fill_clip").checked,
+      give_all_on_start: $("give_all_on_start").checked,
+      refill_interval_ms: Math.min(10000, Math.max(200, parseInt($("refill_interval_ms").value, 10) || 1000)),
+      default_ammo: Math.min(99999, Math.max(1, parseInt($("default_ammo").value, 10) || 9999))
+    };
+    const preset = $("default_preset").value.trim();
+    if (preset) mod.default_preset = preset;
+    return { keys, mod };
+  }
+
+  for (const id of ["infinite_ammo", "auto_fill_clip", "give_all_on_start", "default_preset"]) {
+    $(id).addEventListener("change", updatePreview);
+  }
+  for (const id of ["menu", "give_all_weapons", "cycle_loadout"]) {
+    $(id).addEventListener("input", updatePreview);
+  }
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_unlimited_weapons.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => applyState(DEFAULTS));
+
+  updatePreview();
+  window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+</script>
+</body>
+</html>

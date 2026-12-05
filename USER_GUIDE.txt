@@ -1,0 +1,173 @@
+GTA6Lens 0.1.0
+==============
+
+Use your phone as a hand-held camera inside Grand Theft Auto VI. The game
+streams live to the phone, and recordings are saved on your PC.
+
+- Car View: ride along in whatever you're driving. The views are
+  Passenger, Driver, Window, Bumper, Wheel and GAP.
+- Freecam: walk the camera anywhere with the stick, height control and
+  zoom.
+- Position tracking: Android phones with ARCore, and the iPhone app
+  (ARKit).
+- Gap Cam: Static (put the phone down and drive) and Dynamic (zooms out
+  with speed).
+- Shooting tools:
+  - Lock for dolly shots.
+  - An on-screen zoom slider.
+  - A Hide button for a clean screen.
+  - Optional in the settings: a floating joystick, touch look (drag the
+    picture to turn), grid lines, Free Zoom and Stabilization (Smoothing,
+    Level Horizon, Handheld Feel).
+- Recording on the PC with game sound, up to the game's full resolution.
+
+GTA6Lens is a fan-made tool. It is not made, endorsed or supported by
+Rockstar Games or Take-Two Interactive. It loads a camera mod into the game
+to move the camera. Use it at your own risk, and only in story mode.
+
+WHAT YOU NEED
+- Windows 10 or 11, 64-bit.
+- GTA VI 1.0.2.1 (game_scarlett_master.exe) running through darner.
+- A phone on the same Wi-Fi as the PC: an iPhone (Safari) or an Android
+  phone (Chrome).
+- Any recent NVIDIA, AMD or Intel graphics card. The game window is
+  captured and encoded on the graphics card.
+
+SET UP
+1. Unzip this folder anywhere, for example your Desktop. Keep every file
+   together: GTA6Lens.exe needs the _internal folder next to it.
+2. Run Allow-Firewall.bat once. It asks for administrator rights. This
+   lets your phone reach the PC. Your Wi-Fi must be set to Private in
+   Windows Settings > Network & internet.
+3. Run GTA6Lens.exe. If Windows SmartScreen appears, choose
+   More info > Run anyway.
+
+   Antivirus: GTA6Lens loads a small camera mod into the game, and some
+   antivirus tools flag that. If GTA6Lens.exe or files in _internal
+   disappear, add the GTA6Lens folder as an exclusion and unzip again.
+
+USE IT
+1. Start GTA VI through darner, or press Launch game. Launch game finds
+   darner in your game folder once the game has run with GTA6Lens open.
+   Load into story mode. Only the game window is captured, never your
+   desktop.
+2. Press Start. A QR code appears. GTA6Lens loads its camera mod into the
+   running game and takes the camera once you're in story mode, and
+   "Camera control" turns green. Nothing in your game folder is changed.
+   The mod stays in the game until the game closes.
+3. Scan the QR code with your phone's camera. The first time, the browser
+   warns about the certificate:
+   - On iPhone, tap Show Details, then visit this website.
+   - On Android, tap Advanced, then Proceed.
+4. Tap Tap to Start and allow Motion & Orientation access. On Android,
+   also allow the camera for AR when Chrome asks (see POSITION TRACKING).
+5. Point the phone. Tap the round arrow (bottom right) to recenter.
+
+ON THE PHONE
+- CAR VIEW: the camera rides with your vehicle. The views are Passenger,
+  Driver, Window, Bumper, Wheel and GAP (a wide chase camera behind the
+  car). Move a view with the stick and HEIGHT; the stick walks toward where
+  the phone points. Tap SAVE to keep the view. Car View needs you in a
+  vehicle. On foot, the game's own camera shows until you switch to
+  Freecam.
+- Settings > Gap Cam > Static Gap Cam: GAP locks where it points, so you can
+  put the phone down and drive.
+  - The stick and HEIGHT still move it, and Recenter points it straight
+    ahead.
+  - A STATIC badge shows while it's on. Tap the badge to lock it again
+    where the phone points.
+- Dynamic Gap Cam (under Static Gap Cam): the lens widens with speed.
+  "Starts at" and "Zoom out to" set when the widening starts and how far it
+  goes.
+- FREECAM: walk the camera anywhere with the stick and HEIGHT. It starts
+  where the game's camera is (or at your seat in a vehicle). Recenter brings
+  it back there.
+- Zoom: pinch, or drag the zoom slider at the side of the screen. Double-tap
+  the slider for 1x.
+- Lock (padlock button): the camera holds its place and direction, so
+  moving the phone no longer moves it.
+  - The stick and HEIGHT still move it in a straight line, for dolly and
+    slider shots.
+  - Tap the LOCKED badge to re-aim the camera where the phone points.
+  - Tap the padlock again to unlock.
+- The ... button holds:
+  - Lens: zoom, the zoom slider, grid lines, Free Zoom and Field of View.
+  - Stabilization: Smoothing, Level Horizon and Handheld Feel.
+  - Controls: Fixed or Floating joystick; Look by Phone, + Drag or Touch.
+  - Freecam: Run, Steadycam and Drone Inertia.
+  - Motion effects.
+- The red button records on the PC (in Videos\GTA6Lens), with game sound,
+  showing exactly what the phone shows. The photos button lists and
+  downloads recordings.
+- Settings > Recording > Quality:
+  - Standard records the live view.
+  - High (1080x1920) and Max (the game's full resolution) record the same
+    shot through their own capture on the PC. They are much sharper and
+    don't change the live view.
+- Settings > Live View > Restart live view fixes a black or frozen picture
+  without restarting anything. The PC window has the same button.
+- Cutscenes and phone calls take the screen. The phone's camera comes back
+  when they end.
+
+POSITION TRACKING (ANDROID)
+- On Android phones with Google Play Services for AR, the camera also
+  follows where you walk, lean and crouch, not only where you point.
+- Chrome asks for the camera the first time. The rear camera is used for
+  tracking only; nothing is recorded or sent.
+- Point the back of the phone at a lit room with some detail, not a blank
+  wall.
+- Movement Scale (... button > Tracking) sets how far the camera moves for
+  each metre you walk.
+
+POSITION TRACKING (IPHONE APP)
+- In Safari, an iPhone tracks rotation only. The GTA6Lens iPhone app (in
+  the iPhone folder) adds ARKit, so the camera follows where you walk, lean
+  and crouch too.
+- Install it with Sideloadly and your Apple ID: see iPhone\INSTALL.txt.
+
+TROUBLESHOOTING
+- The phone can't open the page:
+  1. Android: Settings > Apps > Chrome > Permissions > Nearby devices (or
+     Local network) > Allow. Then close the browser and open the link
+     again.
+  2. Windows: set the network to Private.
+  3. Run Allow-Firewall.bat from the folder you run GTA6Lens from.
+  4. Phone and PC must be on the same network (not a guest Wi-Fi), with
+     VPN apps closed.
+- "Camera control" stays yellow: load into story mode (not the main menu or
+  a loading screen). GTA6Lens keeps trying on its own, or press Take camera.
+- "Another Z-ROX mod (like VITrainer) is already in this game session":
+  GTA6Lens and other Z-ROX mods can't share one game session yet. Restart
+  the game and press Start in GTA6Lens before starting the other mod.
+- "GTA VI 1.0.2.1 wasn't found in the running game": GTA6Lens supports game
+  build 1.0.2.1 only.
+- Black or frozen picture: press Restart live view. Make sure the game
+  window isn't minimized.
+- "Camera control paused · in-game link lost": the camera mod stopped
+  answering. Restart the game, then press Start in GTA6Lens.
+- "That code doesn't match": the code changes every time you press Start.
+  Scan the newest QR code.
+
+KNOWN LIMITS
+- Car View has no roll. The camera stays level when the car leans, as if
+  Level Horizon were on.
+- iPhone in Safari tracks rotation only. Use the app for position tracking.
+- Recordings capture all PC sound, not only the game.
+- GTA6Lens can't share a game session with other Z-ROX mods yet.
+
+REPORTING A PROBLEM
+1. With GTA6Lens still open, right after the problem happened, double-click
+   Self-Test.bat. It checks your PC and opens GTA6Lens-selftest.txt.
+2. Send that file, what you saw, your graphics card and your phone model.
+
+CREDITS
+- Camera mod: GTA6Lens's own, built on the Z-ROX mod framework
+  (GPL-3.0-or-later). The loader is a fork of Z-ROX's injector.
+- GTA6Lens is the GTA VI version of HorizonLens.
+- FFmpeg, MediaMTX, Qt / PySide6 and the other libraries listed in
+  THIRD-PARTY-NOTICES.txt.
+
+LICENSE
+GTA6Lens is free software under the GNU General Public License version 3 or
+(at your option) any later version (LICENSE.txt). The third-party parts keep
+their own licenses: see THIRD-PARTY-NOTICES.txt.

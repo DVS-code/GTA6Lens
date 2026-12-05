@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Waypoint Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11.5px; font-weight: 600; color: var(--text); }
+  .field small { font-size: 11px; color: var(--text-dim); }
+  input[type="text"] {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input:focus { border-color: var(--pink); }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .presets-label { font-size: 11.5px; color: var(--text-dim); }
+  .chip {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  .chip:hover { color: var(--text); border-color: var(--cyan); }
+  .tip {
+    font-size: 12px;
+    color: var(--text-dim);
+    background: rgba(34, 211, 238, 0.07);
+    border: 1px solid rgba(34, 211, 238, 0.2);
+    border-radius: 9px;
+    padding: 9px 12px;
+  }
+  .tip code { color: var(--cyan); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button.btn-primary, button.btn-ghost {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title">Waypoint Hotkeys</div>
+      <div class="grid">
+        <div class="field">
+          <label for="save_waypoint">Save Waypoint</label>
+          <input id="save_waypoint" type="text" value="F10" placeholder="F10" />
+          <small>Remembers your current position and heading</small>
+        </div>
+        <div class="field">
+          <label for="go_waypoint">Teleport to Waypoint</label>
+          <input id="go_waypoint" type="text" value="F11" placeholder="F11" />
+          <small>Instantly returns you to the saved spot</small>
+        </div>
+      </div>
+
+      <div class="presets">
+        <span class="presets-label">Quick presets:</span>
+        <button type="button" class="chip" data-save="F10" data-go="F11">F10 / F11</button>
+        <button type="button" class="chip" data-save="Ctrl+F10" data-go="Ctrl+F11">Ctrl+F10 / Ctrl+F11</button>
+        <button type="button" class="chip" data-save="Alt+F10" data-go="Alt+F11">Alt+F10 / Alt+F11</button>
+        <button type="button" class="chip" data-save="Numpad1" data-go="Numpad2">Numpad1 / Numpad2</button>
+      </div>
+    </div>
+
+    <div class="tip">
+      Supports single keys or modifier combos like <code>Ctrl+F10</code>, <code>Shift+K</code>, <code>Numpad1</code>, or <code>none</code> to disable a binding.
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_waypoint.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function applyState(parsed) {
+    const keys = parsed.keys || {};
+    $("save_waypoint").value = keys.save_waypoint || "F10";
+    $("go_waypoint").value = keys.go_waypoint || "F11";
+  }
+
+  document.querySelectorAll(".chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("save_waypoint").value = btn.dataset.save;
+      $("go_waypoint").value = btn.dataset.go;
+    });
+  });
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed({
+      keys: {
+        save_waypoint: ($("save_waypoint").value || "F10").trim(),
+        go_waypoint: ($("go_waypoint").value || "F11").trim()
+      }
+    });
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_waypoint.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    $("save_waypoint").value = "F10";
+    $("go_waypoint").value = "F11";
+  });
+
+  window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>First Person Toggle Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .field label { font-size: 11.5px; font-weight: 500; color: var(--text-dim); }
+  .val {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  input[type="text"] {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus { border-color: var(--pink); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--pink);
+    cursor: pointer;
+    height: 6px;
+  }
+  .hint {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  .preview code { color: var(--cyan); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.16);
+    color: var(--green);
+  }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title">Hotkeys</div>
+      <div class="grid">
+        <div class="field">
+          <label for="toggleKey">Toggle First-Person</label>
+          <input id="toggleKey" type="text" value="F9" placeholder="F9" />
+          <span class="hint">Avoids K&amp;M melee (V). Supports chords like Ctrl+F9.</span>
+        </div>
+        <div class="field">
+          <label for="menuKey">In-Game Config Menu</label>
+          <input id="menuKey" type="text" value="Shift+F9" placeholder="Shift+F9" />
+          <span class="hint">Tune FOV &amp; eye offsets live while playing.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Camera &amp; Field of View</div>
+      <div class="grid">
+        <div class="field full">
+          <div class="label-row">
+            <label for="fov">Vertical Field of View</label>
+            <span id="fovVal" class="val">80°</span>
+          </div>
+          <input id="fov" type="range" min="65" max="105" step="1" value="80" />
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="nearClip">Near Clip Plane</label>
+            <span id="nearClipVal" class="val">0.28 m</span>
+          </div>
+          <input id="nearClip" type="range" min="0.05" max="0.60" step="0.01" value="0.28" />
+          <span class="hint">Hides player head mesh without clipping dashboards.</span>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="blendMs">Transition Blend</label>
+            <span id="blendMsVal" class="val">180 ms</span>
+          </div>
+          <input id="blendMs" type="range" min="0" max="500" step="10" value="180" />
+          <span class="hint">0 ms for instant snap, 180 ms for smooth glide.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Eye Offsets (Ped Local Space)</div>
+      <div class="grid">
+        <div class="field">
+          <div class="label-row">
+            <label for="footHeight">On-Foot Eye Height</label>
+            <span id="footHeightVal" class="val">0.66 m</span>
+          </div>
+          <input id="footHeight" type="range" min="0.30" max="0.95" step="0.01" value="0.66" />
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="footForward">On-Foot Forward Offset</label>
+            <span id="footForwardVal" class="val">0.18 m</span>
+          </div>
+          <input id="footForward" type="range" min="0.00" max="0.45" step="0.01" value="0.18" />
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="vehHeight">Vehicle Eye Height</label>
+            <span id="vehHeightVal" class="val">0.58 m</span>
+          </div>
+          <input id="vehHeight" type="range" min="0.25" max="0.95" step="0.01" value="0.58" />
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="vehForward">Vehicle Forward Offset</label>
+            <span id="vehForwardVal" class="val">0.22 m</span>
+          </div>
+          <input id="vehForward" type="range" min="0.00" max="0.50" step="0.01" value="0.22" />
+        </div>
+      </div>
+    </div>
+
+    <div class="preview">
+      <span>Toggle: <code id="previewKeys">F9 / Shift+F9</code> &middot; <code id="previewCam">FOV 80° &middot; Near 0.28m</code></span>
+      <span class="pill">Starts in 3rd Person</span>
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_first_person_toggle.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const DEFAULTS = {
+    keys: { toggle: "F9", menu: "Shift+F9" },
+    mod: {
+      fov: 80,
+      foot_height: 0.66,
+      foot_forward: 0.18,
+      veh_height: 0.58,
+      veh_forward: 0.22,
+      near_clip: 0.28,
+      blend_ms: 180
+    }
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function num(val, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function updateReadouts() {
+    const fov = num($("fov").value, DEFAULTS.mod.fov);
+    const nearClip = num($("nearClip").value, DEFAULTS.mod.near_clip);
+    const blendMs = num($("blendMs").value, DEFAULTS.mod.blend_ms);
+    const footH = num($("footHeight").value, DEFAULTS.mod.foot_height);
+    const footF = num($("footForward").value, DEFAULTS.mod.foot_forward);
+    const vehH = num($("vehHeight").value, DEFAULTS.mod.veh_height);
+    const vehF = num($("vehForward").value, DEFAULTS.mod.veh_forward);
+    const toggleKey = $("toggleKey").value.trim() || DEFAULTS.keys.toggle;
+    const menuKey = $("menuKey").value.trim() || DEFAULTS.keys.menu;
+
+    $("fovVal").textContent = `${fov.toFixed(0)}°`;
+    $("nearClipVal").textContent = `${nearClip.toFixed(2)} m`;
+    $("blendMsVal").textContent = `${blendMs.toFixed(0)} ms`;
+    $("footHeightVal").textContent = `${footH.toFixed(2)} m`;
+    $("footForwardVal").textContent = `${footF.toFixed(2)} m`;
+    $("vehHeightVal").textContent = `${vehH.toFixed(2)} m`;
+    $("vehForwardVal").textContent = `${vehF.toFixed(2)} m`;
+
+    $("previewKeys").textContent = `${toggleKey} / ${menuKey}`;
+    $("previewCam").textContent = `FOV ${fov.toFixed(0)}° · Near ${nearClip.toFixed(2)}m`;
+  }
+
+  function applyState(parsed) {
+    const keys = (parsed && parsed.keys) || {};
+    const mod = (parsed && parsed.mod) || {};
+
+    $("toggleKey").value = keys.toggle !== undefined ? String(keys.toggle) : DEFAULTS.keys.toggle;
+    $("menuKey").value = keys.menu !== undefined ? String(keys.menu) : DEFAULTS.keys.menu;
+    $("fov").value = String(num(mod.fov, DEFAULTS.mod.fov));
+    $("nearClip").value = String(num(mod.near_clip, DEFAULTS.mod.near_clip));
+    $("blendMs").value = String(num(mod.blend_ms, DEFAULTS.mod.blend_ms));
+    $("footHeight").value = String(num(mod.foot_height, DEFAULTS.mod.foot_height));
+    $("footForward").value = String(num(mod.foot_forward, DEFAULTS.mod.foot_forward));
+    $("vehHeight").value = String(num(mod.veh_height, DEFAULTS.mod.veh_height));
+    $("vehForward").value = String(num(mod.veh_forward, DEFAULTS.mod.veh_forward));
+
+    updateReadouts();
+  }
+
+  function collectParsed() {
+    return {
+      keys: {
+        toggle: ($("toggleKey").value || DEFAULTS.keys.toggle).trim(),
+        menu: ($("menuKey").value || DEFAULTS.keys.menu).trim()
+      },
+      mod: {
+        fov: Number(num($("fov").value, DEFAULTS.mod.fov).toFixed(0)),
+        foot_height: Number(num($("footHeight").value, DEFAULTS.mod.foot_height).toFixed(2)),
+        foot_forward: Number(num($("footForward").value, DEFAULTS.mod.foot_forward).toFixed(2)),
+        veh_height: Number(num($("vehHeight").value, DEFAULTS.mod.veh_height).toFixed(2)),
+        veh_forward: Number(num($("vehForward").value, DEFAULTS.mod.veh_forward).toFixed(2)),
+        near_clip: Number(num($("nearClip").value, DEFAULTS.mod.near_clip).toFixed(2)),
+        blend_ms: Number(num($("blendMs").value, DEFAULTS.mod.blend_ms).toFixed(0))
+      }
+    };
+  }
+
+  for (const id of ["toggleKey", "menuKey", "fov", "nearClip", "blendMs", "footHeight", "footForward", "vehHeight", "vehForward"]) {
+    $(id).addEventListener("input", updateReadouts);
+  }
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_first_person_toggle.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => applyState(DEFAULTS));
+
+  updateReadouts();
+  window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+</script>
+</body>
+</html>

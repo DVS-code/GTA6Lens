@@ -1,0 +1,23 @@
+# Copy next to zrox_spotify_radio.dll as mods\zrox-spotify-radio.toml (or merge into zrox.toml).
+
+[keys]
+# Open the in-game Spotify Radio menu (change if another mod uses F3).
+menu = "F3"
+play_pause = "Ctrl+Shift+Space"
+next_track = "Ctrl+Right"
+prev_track = "Ctrl+Left"
+volume_up = "Ctrl+Up"
+volume_down = "Ctrl+Down"
+
+[mod]
+# Radio trigger mode:
+#   "off"     - Play Spotify in a vehicle when the GTA radio wheel is set to OFF (no overlapping game radio).
+#   "station" - Play Spotify when tuned to `station_hash` (bind in-game via F3 -> Radio Mode -> Bind Current Station).
+#   "vehicle" - Play Spotify whenever you are in any vehicle.
+#   "always"  - Headphones mode: play Spotify in vehicles and on foot.
+#   "manual"  - Never auto-play/pause; manual controls only.
+mode = "off"
+station_hash = 0x00000000
+auto_pause_on_foot = true
+toasts = true
+volume = 70

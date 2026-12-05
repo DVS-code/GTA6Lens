@@ -1,0 +1,12 @@
+target/
+/dist
+node_modules/
+*.log
+*.pdb
+.DS_Store
+.idea/
+.vscode/
+# Signing keys never belong in the repository (only keys/update.pub does).
+*.key
+*.pem
+.cloudflare-*.env

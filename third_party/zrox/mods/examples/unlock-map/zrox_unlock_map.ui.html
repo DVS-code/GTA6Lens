@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Unlock Map (Leonida Atlas) Settings</title>
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(255, 255, 255, 0.18);
+    --text: #f4f6fb;
+    --text-dim: #9aa4bf;
+    --text-muted: #687391;
+    --pink: #ff3e8a;
+    --amber: #ff9a44;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: transparent;
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 2px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    margin-bottom: 10px;
+  }
+  .toggle-list { display: flex; flex-direction: column; gap: 12px; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle-copy strong { display: block; font-size: 13px; font-weight: 600; }
+  .toggle-copy span { font-size: 11.5px; color: var(--text-dim); }
+  .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; flex-shrink: 0; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track {
+    width: 40px; height: 22px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border-hi);
+    position: relative;
+    transition: background 0.18s ease;
+  }
+  .thumb {
+    position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s ease;
+  }
+  .switch input:checked + .track {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    border-color: transparent;
+  }
+  .switch input:checked + .track .thumb { transform: translateX(18px); }
+  .region-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .region-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(10, 12, 19, 0.7);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .region-chip:hover { border-color: var(--border-hi); }
+  .region-chip input { accent-color: var(--pink); width: 14px; height: 14px; cursor: pointer; }
+  .region-chip .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .region-chip .label { font-size: 12.5px; font-weight: 500; }
+  .region-chip.checked {
+    border-color: rgba(255, 62, 138, 0.45);
+    background: rgba(255, 62, 138, 0.08);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11px; font-weight: 500; color: var(--text-dim); }
+  input[type="text"] {
+    width: 100%;
+    background: rgba(10, 12, 19, 0.85);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 7px 9px;
+    font-size: 12.5px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  input[type="text"]:focus { border-color: var(--pink); }
+  .preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: rgba(34, 211, 238, 0.08);
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    font-size: 12px;
+  }
+  .preview code { color: var(--cyan); font-weight: 600; }
+  .pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .pill.on { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .status { font-size: 12px; color: var(--text-muted); }
+  .status.ok { color: var(--green); }
+  .actions { display: flex; gap: 8px; }
+  button {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--pink), var(--amber));
+    color: #fff;
+  }
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-hi);
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <div class="card">
+      <div class="section-title">Leonida Atlas Behavior</div>
+      <div class="toggle-list">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Auto-Reveal on Game Start</strong>
+            <span>Place all enabled Leonida landmark blips automatically when entering the world</span>
+          </div>
+          <label class="switch">
+            <input id="auto_reveal" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Show Region Outlines</strong>
+            <span>Draw circular boundary rings around Leonida's 6 major regions on the map</span>
+          </div>
+          <label class="switch">
+            <input id="show_region_rings" type="checkbox" />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Region Entry Banners</strong>
+            <span>Display a region subtitle banner when entering a new area of Leonida</span>
+          </div>
+          <label class="switch">
+            <input id="region_banners" type="checkbox" checked />
+            <span class="track"><span class="thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Visible Leonida Regions</div>
+      <div class="region-grid" id="regionGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Hotkeys</div>
+      <div class="grid">
+        <div class="field">
+          <label for="key_menu">Leonida Atlas Menu</label>
+          <input id="key_menu" type="text" value="F12" placeholder="F12" />
+        </div>
+        <div class="field">
+          <label for="key_toggle">Quick Toggle Reveal</label>
+          <input id="key_toggle" type="text" value="Shift+M" placeholder="Shift+M" />
+        </div>
+      </div>
+    </div>
+
+    <div class="preview">
+      <span>Atlas: <code id="previewText">6/6 regions · F12 menu · Shift+M toggle</code></span>
+      <span id="previewBadge" class="pill">Manual</span>
+    </div>
+
+    <div class="footer">
+      <span id="status" class="status">Saved to <code>mods/zrox_unlock_map.toml</code></span>
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="resetBtn">Reset Defaults</button>
+        <button type="button" class="btn-primary" id="saveBtn">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const REGIONS = [
+    { slug: "vice_city",     name: "Vice City",     color: "#ff3e8a" },
+    { slug: "leonida_keys",  name: "Leonida Keys",  color: "#22d3ee" },
+    { slug: "grassrivers",   name: "Grassrivers",   color: "#34d399" },
+    { slug: "port_gellhorn", name: "Port Gellhorn", color: "#fbbf24" },
+    { slug: "ambrosia",      name: "Ambrosia",      color: "#f87171" },
+    { slug: "mount_kalaga",  name: "Mount Kalaga",  color: "#a78bfa" },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+
+  // Build region checkboxes
+  const grid = $("regionGrid");
+  REGIONS.forEach((r) => {
+    const label = document.createElement("label");
+    label.className = "region-chip checked";
+    label.innerHTML = `<input type="checkbox" data-region="${r.slug}" checked />
+      <span class="dot" style="background:${r.color}"></span>
+      <span class="label">${r.name}</span>`;
+    const cb = label.querySelector("input");
+    cb.addEventListener("change", () => {
+      label.classList.toggle("checked", cb.checked);
+      updatePreview();
+    });
+    grid.appendChild(label);
+  });
+
+  function selectedRegions() {
+    return Array.from(grid.querySelectorAll("input[data-region]"))
+      .filter((el) => el.checked)
+      .map((el) => el.dataset.region);
+  }
+
+  function setSelectedRegions(raw) {
+    const text = (raw || "all").trim().toLowerCase();
+    const set = text === "all"
+      ? new Set(REGIONS.map((r) => r.slug))
+      : text === "none"
+        ? new Set()
+        : new Set(text.split(",").map((s) => s.trim()).filter(Boolean));
+    grid.querySelectorAll("input[data-region]").forEach((cb) => {
+      cb.checked = set.has(cb.dataset.region);
+      cb.closest(".region-chip").classList.toggle("checked", cb.checked);
+    });
+  }
+
+  function updatePreview() {
+    const n = selectedRegions().length;
+    const menu = $("key_menu").value.trim() || "F12";
+    const toggle = $("key_toggle").value.trim() || "Shift+M";
+    const auto = $("auto_reveal").checked;
+    const rings = $("show_region_rings").checked ? " · outlines on" : "";
+    $("previewText").textContent = `${n}/6 regions${rings} · ${menu} menu · ${toggle} toggle`;
+    $("previewBadge").textContent = auto ? "Auto-Reveal" : `Manual (${toggle})`;
+    $("previewBadge").className = auto ? "pill on" : "pill";
+  }
+
+  function applyState(parsed) {
+    const keys = parsed.keys || {};
+    const mod = parsed.mod || {};
+    $("key_menu").value = keys.menu || "F12";
+    $("key_toggle").value = keys.toggle_reveal || "Shift+M";
+    $("auto_reveal").checked = Boolean(mod.auto_reveal);
+    $("show_region_rings").checked = Boolean(mod.show_region_rings);
+    $("region_banners").checked = mod.region_banners !== undefined ? Boolean(mod.region_banners) : true;
+    setSelectedRegions(mod.enabled_regions !== undefined ? String(mod.enabled_regions) : "all");
+    updatePreview();
+  }
+
+  function collectParsed() {
+    const slugs = selectedRegions();
+    const enabled_regions = slugs.length === REGIONS.length
+      ? "all"
+      : slugs.length === 0
+        ? "none"
+        : slugs.join(",");
+    return {
+      keys: {
+        menu: ($("key_menu").value || "F12").trim(),
+        toggle_reveal: ($("key_toggle").value || "Shift+M").trim(),
+      },
+      mod: {
+        auto_reveal: $("auto_reveal").checked,
+        show_region_rings: $("show_region_rings").checked,
+        region_banners: $("region_banners").checked,
+        enabled_regions,
+      },
+    };
+  }
+
+  ["auto_reveal", "show_region_rings", "region_banners"].forEach((id) => {
+    $(id).addEventListener("change", updatePreview);
+  });
+  ["key_menu", "key_toggle"].forEach((id) => {
+    $(id).addEventListener("input", updatePreview);
+  });
+
+  $("saveBtn").addEventListener("click", () => {
+    window.zroxMod.saveParsed(collectParsed());
+    const st = $("status");
+    st.textContent = "Settings applied!";
+    st.className = "status ok";
+    setTimeout(() => {
+      st.innerHTML = "Saved to <code>mods/zrox_unlock_map.toml</code>";
+      st.className = "status";
+    }, 2200);
+  });
+
+  $("resetBtn").addEventListener("click", () => {
+    applyState({
+      keys: { menu: "F12", toggle_reveal: "Shift+M" },
+      mod: { auto_reveal: false, show_region_rings: false, region_banners: true, enabled_regions: "all" },
+    });
+  });
+
+  updatePreview();
+  if (window.zroxMod && window.zroxMod.onConfig) {
+    window.zroxMod.onConfig((_raw, parsed) => applyState(parsed));
+  }
+</script>
+</body>
+</html>

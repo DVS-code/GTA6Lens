@@ -1,0 +1,39 @@
+# Configuration for zrox_criminal_profile_selector.
+# Place in mods/zrox_criminal_profile_selector.toml or merge [mod] / [keys] into zrox.toml.
+
+[keys]
+# Open the in-game Criminal Profile Selector menu (default: F6).
+menu = "F6"
+
+# Optional hotkeys for quick actions (unbound by default):
+# apply_profile = "none"
+# cycle_preset = "none"
+# clear_wanted = "none"
+
+[mod]
+# Re-apply the configured profile automatically on game start (default: false).
+# Kept false by default so installing the mod never alters your save unexpectedly.
+auto_apply = false
+
+# Periodically re-apply Criminal Status & Relationship Level while active so story events
+# or world actions do not drift them (default: false).
+lock_profile = false
+
+# Active preset:
+#   "clean_citizen" | "street_hustler" | "wanted_outlaw" | "mastermind" | "unhinged_psycho" | "custom"
+preset = "clean_citizen"
+
+# Individual profile fields (used directly when preset = "custom", or as overrides):
+# Criminal status: "psycho" (1), "violent" (2), "hardened" (3), "professional" (4)
+criminal_status = "professional"
+
+# Jason & Lucia relationship level:
+#   "running_on_empty" (1), "not_so_hot" (2), "crazy_in_love" (3), "hot_together" (4)
+relationship_level = "hot_together"
+
+# Wanted level (0..=6) and maximum allowed wanted level (0..=6)
+wanted_level = 0
+max_wanted_level = 0
+
+# Whether police ignore your crimes (true/false)
+ignored_by_police = true

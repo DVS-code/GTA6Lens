@@ -1,0 +1,29 @@
+[package]
+name = "zrox-trainer"
+description = "Z-ROX trainer (spawn a vehicle, give weapons, clear the wanted level)."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# A mod is its own workspace: it is always built for x86_64-pc-windows-msvc (see .cargo/config.toml).
+[workspace]
+
+[lib]
+name = "zrox_trainer"
+crate-type = ["cdylib"]
+
+[dependencies]
+zrox = { path = "../../../crates/zrox" }
+libm = "0.2"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+strip = true
