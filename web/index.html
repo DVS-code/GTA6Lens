@@ -573,6 +573,85 @@
           until it reaches "Zoom out to" (times your zoom) at 250 mph.</div>
       </div>
     </div>
+  </div>
+
+  <div class="sec">Paired PC</div>
+  <div class="group">
+    <div class="row"><span class="pc"><span id="pcDot" class="dot"></span><span id="setPcName">This PC</span></span>
+      <span id="pcState" class="sm">PC Receiving Camera Data</span></div>
+    <div class="row">GTA6Lens Hub ID <span class="v" id="setHubId">—</span></div>
+    <div class="row link" id="setPairAgain">Pair again or add a PC</div>
+    <div class="row danger" id="setForget">Forget this PC</div>
+    <div class="note">Forgetting this PC removes its pairing from this phone.
+      Pair again from GTA6Lens to reconnect.</div>
+  </div>
+
+  <div class="sec">Connection</div>
+  <div class="group">
+    <div class="row">Network <span class="v">Local Wi-Fi</span></div>
+    <div class="row">Live View <span class="v" id="setVideo">Waiting</span></div>
+    <div class="row">Tracking <span class="v" id="setTracking">Rotation only</span></div>
+    <div class="row">Game <span class="v" id="setGame">Grand Theft Auto VI</span></div>
+  </div>
+</div></div>
+
+<!-- ===================== CAMERA OPTIONS (grid) ===================== -->
+<div id="options" class="scrim"><div class="sheet short"><div class="grab"></div>
+  <button class="ok press" data-close>OK</button>
+  <h2>Camera</h2>
+
+  <div class="sec">Lens</div>
+  <div class="group">
+    <div class="row">Zoom <span class="v" id="optZoomV">1.0×</span></div>
+    <div class="row"><input id="optZoom" type="range" min="0.5" max="3" step="0.01" value="1" /></div>
+    <div class="row">Zoom Slider on Screen <span class="sw" data-opt="zoomRail"></span></div>
+    <div class="row">Free Zoom <span class="sw" data-opt="freeZoom"></span></div>
+    <div class="row">Grid Lines <span class="sw" data-opt="grid"></span></div>
+    <div class="row">Field of View <span class="v" id="optFovV">70°</span></div>
+    <div class="row"><input id="optFov" type="range" min="50" max="100" step="1" value="70" /></div>
+    <div class="note">Zoom Slider puts a zoom slider beside the picture (drag it, or
+      double-tap it for 1×); pinching still works. Free Zoom zooms like a real lens, smoothly
+      from 0.5× up to 8×, instead of the usual 0.5× to 3×. Field of View is how wide the view
+      is at 1× zoom: raise it if the picture feels too zoomed in.</div>
+  </div>
+
+  <div class="sec">Stabilization</div>
+  <div class="group">
+    <div class="row">Smoothing <span class="seg" id="optStab">
+      <button data-v="off">Off</button><button data-v="standard">Standard</button><button data-v="cinematic">Cinematic</button></span></div>
+    <div class="row">Level Horizon <span class="sw" data-opt="level"></span></div>
+    <div class="row">Handheld Feel <span class="seg" id="optHandheld">
+      <button data-v="off">Off</button><button data-v="subtle">Subtle</button><button data-v="strong">Strong</button></span></div>
+    <div class="note">Smoothing irons out shaky hands like a phone's video stabilization:
+      Standard keeps it responsive, Cinematic glides. Level Horizon keeps the horizon
+      straight: the phone's tilt is ignored and in Car View the camera stays level when the car
+      leans or climbs. Handheld Feel adds the gentle sway and breathing of a camera held by
+      hand, even with the phone resting on something.</div>
+  </div>
+
+  <div class="sec hidden" id="arSec">Tracking</div>
+  <div class="group hidden" id="arGroup">
+    <div class="row" id="arRow">Position Tracking (AR) <span class="sw" id="swAR"></span></div>
+    <div class="row">Movement Scale <span class="v" id="optMoveV">1.50×</span></div>
+    <div class="row"><input id="optMove" type="range" min="0.25" max="5" step="0.05" value="1.5" /></div>
+    <div class="note">Walk, lean and crouch to move the camera (AR tracking with the
+      phone's rear camera). Movement Scale sets how far the camera moves for each
+      metre you move: above 1× covers more ground, below 1× gives finer moves.
+      Point the back of the phone at a lit room. Recenter sets where you stand as
+      the starting point.</div>
+  </div>
+
+  <div class="sec">Controls</div>
+  <div class="group">
+    <div class="row">Joystick <span class="seg" id="optStick">
+      <button data-v="fixed">Fixed</button><button data-v="float">Floating</button></span></div>
+    <div class="row">Look <span class="seg" id="optLook">
+      <button data-v="motion">Phone</button><button data-v="drag">+ Drag</button><button data-v="touch">Touch</button></span></div>
+    <div id="lookMore" class="hidden">
+      <div class="row">Drag Speed <span class="v" id="optLookSensV">0.25°</span></div>
+      <div class="row"><input id="optLookSens" type="range" min="0.05" max="0.8" step="0.01" value="0.25" /></div>
+      <div class="row">Invert Drag <span class="sw" data-opt="lookInvert"></span></div>
+    </div>
     <div class="note">Floating joystick: touch anywhere in the lower left and the stick appears under
       your thumb. Look: Phone turns the camera with the phone; + Drag also lets you drag the picture
       with one finger to turn it; Touch turns it only by dragging, for no room to move or a steady
