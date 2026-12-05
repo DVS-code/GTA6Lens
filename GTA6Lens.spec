@@ -14,10 +14,12 @@ datas = [
     (str(ROOT / "web"), "web"),
     (str(ROOT / "assets"), "assets"),
     (str(ROOT / "vendor" / "mediamtx" / "mediamtx.exe"), "vendor/mediamtx"),
+    (str(ROOT / "vendor" / "mediamtx" / "LICENSE"), "vendor/mediamtx"),
     (str(ROOT / "vendor" / "ffmpeg" / "ffmpeg.exe"), "vendor/ffmpeg"),
     (str(ROOT / "vendor" / "ffmpeg" / "ffprobe.exe"), "vendor/ffmpeg"),
-    # GTA6Lens's camera module, built from native/ (nativeuild.bat)
+    # GTA6Lens's camera mod and its loader, built from mod/ and injector/ (build-native.bat)
     (str(ROOT / "vendor" / "companion" / "gta6lens_cam.dll"), "vendor/companion"),
+    (str(ROOT / "vendor" / "companion" / "gta6lens-inject.exe"), "vendor/companion"),
 ]
 
 a = Analysis(
