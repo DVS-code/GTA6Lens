@@ -3,10 +3,11 @@
 """GTA VI detection and launch for GTA6Lens.
 
 The game is the Xbox Series game file (game_scarlett_master.exe 1.0.2.1) run
-on the PC by a runner: darner, or another VIctory-type build. The runner maps
-the game file into its own process, so "the game" here is the runner's
-process (darner.exe), and the game folder is the folder darner.exe sits in
-(game_scarlett_master.exe is next to it).
+on the PC by a runner: darner, Larp, or another VIctory-type build. The
+runner maps the game file into its own process, so "the game" here is the
+runner's process (darner.exe, larp.exe). The game folder is the folder
+darner.exe sits in (game_scarlett_master.exe is next to it); Larp keeps it in
+game-dir.txt in its own folder (beside its bin folder).
 
 The folder is remembered in GTA6Lens's settings once seen, so Launch game
 works before the game has ever been running with GTA6Lens open.
@@ -20,8 +21,8 @@ import sys
 from pathlib import Path
 
 GAME_EXE = "game_scarlett_master.exe"
-RUNNER_NAMES = ("darner.exe", "victory.exe")
-RUNNER_HINTS = ("darner", "victory")
+RUNNER_NAMES = ("darner.exe", "victory.exe", "larp.exe")
+RUNNER_HINTS = ("darner", "victory", "larp")
 DARNER = "darner"
 _NOWIN = 0x08000000 if sys.platform == "win32" else 0
 # Where people usually keep it (checked when nothing is remembered yet).
@@ -145,8 +146,18 @@ def remember_folder(folder: Path) -> None:
 def _folder_of_running(pid: int | None = None) -> Path | None:
     pid = pid or game_pid()
     path = image_path(pid) if pid else None
-    if path and (Path(path).parent / GAME_EXE).is_file():
+    if not path:
+        return None
+    if (Path(path).parent / GAME_EXE).is_file():
         return Path(path).parent
+    # Larp: <Larp>\bin\larp.exe, and <Larp>\game-dir.txt names the game folder
+    for cfg in (Path(path).parent / "game-dir.txt", Path(path).parent.parent / "game-dir.txt"):
+        try:
+            folder = Path(cfg.read_text(encoding="utf-8-sig").strip())
+        except OSError:
+            continue
+        if (folder / GAME_EXE).is_file():
+            return folder
     return None
 
 
