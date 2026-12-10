@@ -30,6 +30,15 @@ saved on the PC with the game's sound.
     **Free Zoom** (0.5x to 8x).
 - **Stabilization**: Smoothing (Standard or Cinematic), **Level Horizon**
   and **Handheld Feel**.
+- **Synthesizer** (on the PC): a timeline of camera moves. Frame a shot,
+  press Key, and the camera on screen becomes a key. Three keys and Play is a
+  camera move. Shots fly through the world or ride on your car; keys ease
+  smoothly or cut. See [docs/SYNTHESIZER.md](docs/SYNTHESIZER.md).
+- **Takes**: record the whole scene (time of day, camera, you, the cars and
+  people around you). Reset puts the world back to its first frame, and Play
+  acts it out again, so you can film the same moment with new camera moves.
+  See [docs/TAKES.md](docs/TAKES.md) for what comes back exactly and what
+  doesn't.
 - **Recording** on the PC with game sound, in three qualities:
   - Standard: the live view.
   - High: 1080x1920.
@@ -61,9 +70,10 @@ Problems? Run `Self-Test.bat` with GTA6Lens open and send the report.
 |---|---|---|
 | PC app | `gta6lens/` (Python, PySide6) | Finds the game (`game.py`) and loads the camera mod into it (`companion.py`). Drives the camera through the mod's shared memory block (`camlink.py`). Also captures and streams the game window, runs the phone's web server and records. |
 | Camera rig | `gta6lens/rig.py` | Turns the phone's messages into camera shots 90 times a second: Car View mounts, Freecam walking, the lens, the motion effects, Stabilization and Dynamic Gap Cam. |
+| Synthesizer and Takes | `gta6lens/synth.py`, `takes.py`, `studio.py`, `studio_ui.py` | Camera keys on a timeline, scene takes, and the 60 Hz loop that plays both. |
 | Phone page | `web/` | Served by the PC over HTTPS on the LAN. Has the controls, the live view (WebRTC through MediaMTX) and tracking. |
 | iPhone app | `ios/` | The same page in a web view, plus ARKit position tracking. |
-| Camera mod | `mod/` | `gta6lens_cam.dll`, a [Z-ROX](third_party/zrox) mod (Rust, `no_std`). Once per game tick it shows a script camera at the phone's pose: in the world (Freecam) or attached to your vehicle (Car View). It also publishes the gameplay camera, the player and the vehicle for the app. |
+| Camera mod | `mod/` | `gta6lens_cam.dll`, a [Z-ROX](third_party/zrox) mod (Rust, `no_std`). Once per game tick it shows a script camera at the phone's pose: in the world (Freecam) or attached to your vehicle (Car View). It also publishes the gameplay camera, the player and the vehicle for the app, captures the scene for Takes, and drives the stand-ins when a take plays (`mod/src/scene.rs`). |
 | Loader | `injector/` | `gta6lens-inject.exe`, a fork of Z-ROX's injector. It links the camera mod into the running game in memory, and nothing on disk changes. It checks the game build first, and it refuses to replace another Z-ROX mod that is already loaded. |
 
 The app and the mod talk through a 1 KiB block at a fixed address in the

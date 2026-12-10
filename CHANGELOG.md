@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Synthesizer** (desktop, new Synthesizer page): camera moves made of
+  keys on a timeline. Press Key and the camera on screen becomes a key; Play,
+  Stop, Loop, shots that stay in the world or ride on the car, smooth /
+  straight / hold keys, drag to retime, undo, and named sequences.
+- **Takes**: record the scene around the player (clock, camera, player,
+  vehicles, people) into named `.g6take` files. Reset puts the world back to
+  the first frame; Play acts it out again with stand-ins driven the way
+  SMMP-VI shows remote players. Documented in docs/TAKES.md.
+- Camera mod: shared block version 2 (the scene part). Z-ROX updated to
+  0.2.7.
+
 ## 0.1.0
 
 First version of GTA6Lens: HorizonLens brought to GTA VI.
