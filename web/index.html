@@ -242,6 +242,10 @@
   #zoomRail.drag .knob{width:28px;height:28px}
   #btnLock{position:absolute;z-index:6;right:12px;top:calc(var(--st) + 292px);width:48px;height:48px}
   #btnLock svg{width:22px;height:22px}
+  #btnKey{position:absolute;z-index:6;right:12px;top:calc(var(--st) + 352px);width:48px;height:48px;
+    color:var(--accent)}
+  #btnKey.left{right:auto;left:14px}
+  #btnKey svg{width:20px;height:20px}
   #btnLock.on{color:var(--accent);border-color:rgba(var(--accent-rgb),.6)}
   #btnLock .open{display:inline} #btnLock .shut{display:none}
   #btnLock.on .open{display:none} #btnLock.on .shut{display:inline}
@@ -490,6 +494,9 @@
     <span class="cap">0.5×</span>
   </div>
   <!-- Lock: hold where the camera points; the stick dollies it -->
+  <button id="btnKey" class="round glass press hidden" aria-label="Add a Synthesizer key">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5 20.5 12 12 20.5 3.5 12z"/></svg>
+  </button>
   <button id="btnLock" class="round glass press hidden" aria-label="Lock camera direction">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
       <rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/>

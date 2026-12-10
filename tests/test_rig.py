@@ -356,6 +356,32 @@ class ServerLoopTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_phone_key_reaches_the_synthesizer_once(self):
+        keys = []
+
+        class Director:
+            driving = False
+            armed = True
+
+            def key(self):
+                keys.append(1)
+        self.srv.director = Director()
+        msg = {"look": [0, 0, 0], "mode": "free", "ev": [4, "key"]}
+        self.srv._ingest(msg)                # first one seen: a reconnect, not a press
+        self.assertEqual(keys, [])
+        self.srv._ingest(dict(msg, ev=[5, "key"]))
+        self.srv._ingest(dict(msg, ev=[5, "key"]))     # repeated message, same press
+        self.assertEqual(keys, [1])
+
+    def test_phone_steps_aside_while_the_studio_drives(self):
+        class Director:
+            driving = True
+            armed = False
+        self.srv.director = Director()
+        self.srv._ingest({"look": [0, 0, 0], "mode": "car", "view": "gap"})
+        self.srv._send_tick()
+        self.assertEqual(self.sent, [])
+
     def test_shots_while_the_phone_talks_then_the_camera_goes_back(self):
         self.srv._ingest({"look": [0, 0, 0], "mode": "car", "view": "gap"})
         self.srv._send_tick()

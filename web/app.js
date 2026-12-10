@@ -207,7 +207,8 @@
     const live = vidOn || camOwned === true;
     $("btnLock").classList.toggle("hidden", !live || gapStaticActive());
     $("btnLock").classList.toggle("on", !!lockLook);
-    ["btnLock", "zoomRail"].forEach((id) => $(id).classList.toggle("left", freecam));
+    $("btnKey").classList.toggle("hidden", !live || !synthOn);
+    ["btnLock", "btnKey", "zoomRail"].forEach((id) => $(id).classList.toggle("left", freecam));
     $("zoomRail").classList.toggle("hidden", !live || !opts.zoomRail);
     const locked = !!lockLook && !gapStaticActive();
     $("gapBadge").classList.toggle("hidden", !live || !(gapStaticActive() || locked));
@@ -378,6 +379,7 @@
   // ---------------- status pill + waiting state ----------------
   let fps = 0, rtt = 0, vidOn = false, frames = 0, framesAt = 0, recording = false, recAt = 0;
   let camOwned = null;      // PC reports the game camera is ours (null = unknown)
+  let synthOn = false;      // the PC's Synthesizer is in use: show the Key button
   let camWait = null;       // why the game camera is held back (a mission camera, a cutscene...)
   function fmtTime(s) { const m = Math.floor(s / 60); return m + ":" + String(Math.floor(s % 60)).padStart(2, "0"); }
   // The PC restarts its capture for a rotation or a GAP wide step; the old
@@ -392,6 +394,7 @@
       camOwned = !!(h.companionLinked && h.pipelineActive);
       camModule = h.cameraModule || null;
       camWait = h.cameraWait || null;
+      if (!!h.synth !== synthOn) { synthOn = !!h.synth; renderGap(); }
       if (h.streamGen != null) {
         if (streamGen != null && h.streamGen !== streamGen) {
           switching = true; vidOn = false; renderStatus();
@@ -1088,6 +1091,10 @@
       if (clean) { resetSticks(); }
     };
     renderHide();
+    $("btnKey").onclick = () => {
+      command("key");
+      toast("Key added on the PC");
+    };
     $("btnLock").onclick = () => {
       setLock(!lockLook);
       toast(lockLook ? "Locked in place · only the stick and HEIGHT move it" : "Unlocked · follows the phone");

@@ -229,6 +229,8 @@ class HorizonServer:
                           if getattr(self, "stream_generation", None) else None),
             "cameraModule": self.module_state(),
             "cameraWait": self.camera_wait(),
+            # the phone shows its Key button once the Synthesizer is in use
+            "synth": bool(getattr(getattr(self, "director", None), "armed", False)),
         })
 
     # Why the camera mod holds back while the phone is driving (camlink.REASONS),
@@ -382,6 +384,17 @@ class HorizonServer:
         with self._lock:
             self._sample = sample
             self._last_rx = time.time()
+        ev = sample.get("ev")
+        if ev is not None and ev[0] != getattr(self, "_last_ev", None):
+            first = getattr(self, "_last_ev", None) is None
+            self._last_ev = ev[0]
+            director = getattr(self, "director", None)
+            # the phone's Key button: the camera on screen becomes a Synthesizer key
+            if ev[1] == "key" and not first and director is not None:
+                try:
+                    director.key()
+                except Exception:
+                    pass
 
     # ------------------------------------------------------------------
     # Send loop: 90 shots a second

@@ -328,7 +328,8 @@ impl Director {
         }
         self.mode = mode;
         self.hold_world(g, ms);
-        if w.clock != 0 && w.clock / 60 != self.clock_set / 60 {
+        // set on every Reset, then whenever the take's minute changes
+        if w.clock != 0 && (fresh || self.clock_set == 0 || (w.clock - 1) / 60 != (self.clock_set - 1) / 60) {
             let secs = w.clock - 1;
             if g.set_clock((secs / 3600) % 24, (secs / 60) % 60).is_err() {
                 self.warn |= W_CLOCK;

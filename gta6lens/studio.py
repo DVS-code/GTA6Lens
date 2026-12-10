@@ -34,6 +34,7 @@ class Studio:
         self.new_space = "world"          # the space of a first shot
         self.message = ""
         self.driving = False              # our camera is on screen
+        self.armed = False                # the Synthesizer page was opened (the phone shows Key)
         # takes
         self.take: takes.Take | None = None
         self.recorder: takes.Recorder | None = None

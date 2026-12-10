@@ -116,7 +116,7 @@ def add_offset(shot_pos, quat, offset):
 VIEWS = ("passenger", "driver", "window", "bumper", "wheel", "gap")
 SMOOTHING = {"off": 0.02, "standard": 0.09, "cinematic": 0.24}     # half-life, s
 HANDHELD = {"off": 0.0, "subtle": 1.0, "strong": 2.2}
-COMMANDS = ("recenter", "save")
+COMMANDS = ("recenter", "save", "key")    # "key": the Synthesizer's, handled by the server
 
 
 def _num(v, default, lo=None, hi=None):

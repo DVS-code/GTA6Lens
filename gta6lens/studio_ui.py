@@ -312,6 +312,10 @@ class SynthPage(QWidget):
             sc.setContext(Qt.WidgetWithChildrenShortcut)
             sc.activated.connect(fn)
 
+    def showEvent(self, e):
+        self.studio.armed = True
+        super().showEvent(e)
+
     # ------------------------------------------------------------ build
     def _build(self):
         outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
