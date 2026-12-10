@@ -29,6 +29,8 @@
 
 extern crate alloc;
 
+pub mod scene;
+
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -44,7 +46,8 @@ zrox::register!(register);
 
 /// "G6LCAM01".
 pub const MAGIC: u64 = u64::from_le_bytes(*b"G6LCAM01");
-pub const VERSION: u32 = 1;
+/// 2: the scene part for Takes ([`scene::Scene`] at [`scene::SCENE_AT`]).
+pub const VERSION: u32 = 2;
 /// Where the block may go (the first that is free). Away from Z-ROX's bus and the title's memory.
 pub const ADDRESSES: [usize; 4] = [0x0000_4736_4C00_0000, 0x0000_4736_4D00_0000, 0x0000_4736_4E00_0000, 0x0000_4736_4F00_0000];
 /// The bytes committed (one allocation granule).
@@ -322,6 +325,9 @@ struct State {
     focused: bool,
     logged_reason: u32,
     err_at: u64,
+    /// The camera on screen when ours shows (world position, rotation, fov).
+    shown: Option<(Vec3, Rotation, f32)>,
+    director: scene::Director,
 }
 
 impl State {
@@ -410,6 +416,7 @@ fn publish_game(g: &Game<'_>, b: *mut Block, cutscene: bool) {
 }
 
 fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
+    st.shown = None;
     let b = st.block;
     let now = now_s();
     // SAFETY: our block.
@@ -574,8 +581,19 @@ fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
         let a = read_volatile(addr_of!((*b).applied));
         write_volatile(addr_of_mut!((*b).applied), a.wrapping_add(1));
     }
+    st.shown = Some((world_pos, world_rot, fov));
     st.set_state(ST_SHOWING, R_NONE);
     Ok(Flow::Continue)
+}
+
+/// Takes: the scene captured and played back (scene.rs), after the camera's own tick.
+fn scene_tick(g: &Game<'_>, st: &mut State) {
+    let shown = st.shown.unwrap_or_else(|| {
+        let c = g.gameplay_camera();
+        (c.position, c.rotation, c.fov)
+    });
+    let in_game = g.player().is_ok() && !g.cutscene_active();
+    st.director.tick(g, st.block as usize, shown, in_game);
 }
 
 fn register(m: &mut Mod) {
@@ -599,12 +617,16 @@ fn register(m: &mut Mod) {
             focused: false,
             logged_reason: u32::MAX,
             err_at: 0,
+            shown: None,
+            director: scene::Director::default(),
         });
         let s2 = s.clone();
         g.every(1, move |g| {
             let mut guard = s2.borrow_mut();
             let Some(st) = guard.as_mut() else { return Ok(Flow::Stop) };
-            match tick(g, st) {
+            let r = tick(g, st);
+            scene_tick(g, st);
+            match r {
                 Ok(f) => Ok(f),
                 Err(e) => {
                     // A vehicle gone mid-frame and the like: skip this frame, carry on (logged at
@@ -624,6 +646,7 @@ fn register(m: &mut Mod) {
     let s = state.clone();
     m.on_unload(move |g| {
         if let Some(st) = s.borrow_mut().as_mut() {
+            st.director.release(g);
             st.release(g, 0);
             // SAFETY: our block.
             unsafe { write_volatile(addr_of_mut!((*st.block).state), ST_IDLE) };
