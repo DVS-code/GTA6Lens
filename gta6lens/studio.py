@@ -35,6 +35,7 @@ class Studio:
         self.message = ""
         self.driving = False              # our camera is on screen
         self.armed = False                # the Synthesizer page was opened (the phone shows Key)
+        self.capture_while_staged = False # diagnostics: keep capturing while a take plays
         # takes
         self.take: takes.Take | None = None
         self.recorder: takes.Recorder | None = None
@@ -304,7 +305,8 @@ class Studio:
 
     def _write_stage(self, link, mode, t, now):
         tk = self.take
-        link.write_scene(mode, False, self._cmd, now, tk.clock_at(t), tk.targets_at(t), tk.radius)
+        link.write_scene(mode, self.capture_while_staged, self._cmd, now, tk.clock_at(t),
+                         tk.targets_at(t), tk.radius)
         self._last_hold_write = now
 
     # ---------------------------------------------------------- status
