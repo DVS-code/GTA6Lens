@@ -338,18 +338,23 @@ class Deck:
         self._undo: list = []
         self._redo: list = []
         self.dirty = False
+        self.scene_length = 0.0        # a take playing along can run past the shots
 
     # ---- transport ----
     @property
+    def duration(self) -> float:
+        return max(self.seq.duration, self.scene_length)
+
+    @property
     def engaged(self) -> bool:
-        """The deck drives the camera (playing, or showing the playhead)."""
-        return (self.playing or self.preview) and bool(self.seq.shots)
+        """The deck runs (playing, or showing the playhead)."""
+        return (self.playing or self.preview) and self.duration > 0
 
     def time(self, now: float) -> float:
         if not self.playing:
             return self.playhead
         t = self._from + (now - self._t0)
-        dur = self.seq.duration
+        dur = self.duration
         if dur <= 0:
             return 0.0
         if t >= dur:
@@ -366,16 +371,16 @@ class Deck:
             return False
         t = self.time(now)
         self.playhead = t
-        if not self.seq.loop and t >= self.seq.duration:
+        if not self.seq.loop and t >= self.duration:
             self.playing = False
             self.preview = True          # hold the last frame until Stop
             return True
         return False
 
     def play(self, now: float):
-        if not self.seq.shots:
+        if self.duration <= 0:
             return
-        if self.playhead >= self.seq.duration - 1e-3:
+        if self.playhead >= self.duration - 1e-3:
             self.playhead = 0.0
         self._from = self.playhead
         self._t0 = now
@@ -400,16 +405,19 @@ class Deck:
         self.playhead = 0.0
 
     def seek(self, t: float, now: float, preview: bool = True):
-        self.playhead = max(0.0, min(self.seq.duration, t))
+        self.playhead = max(0.0, min(self.duration, t))
         if self.playing:
             self._from, self._t0 = self.playhead, now
-        elif preview and self.seq.shots:
+        elif preview and self.duration > 0:
             self.preview = True
 
     def pose(self, now: float) -> Pose | None:
         if not self.engaged:
             return None
         return self.seq.sample(self.time(now))
+
+    def pose_at(self, t: float) -> Pose | None:
+        return self.seq.sample(t)
 
     # ---- edits (undoable) ----
     def _remember(self):
@@ -435,7 +443,7 @@ class Deck:
         return False
 
     def _clamp(self):
-        self.playhead = max(0.0, min(self.seq.duration, self.playhead))
+        self.playhead = max(0.0, min(self.duration, self.playhead))
         if self.selected:
             si, ki = self.selected
             if si >= len(self.seq.shots) or ki >= len(self.seq.shots[si].keys):

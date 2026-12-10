@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from . import camlink, carpose, config, streaming, server, recording, game, companion
+from . import camlink, carpose, config, streaming, server, recording, game, companion, studio
 
 
 class CameraSwitcher:
@@ -101,6 +101,8 @@ class Orchestrator:
         self.recorder.on_dedicated_failed = lambda: setattr(self.stream, "dedicated_failed", True)
         # The player's vehicle, from the camera mod's block.
         self.car = carpose.CarTracker(lambda: self.link)
+        # The Synthesizer and Takes (they drive the camera instead of the phone while playing).
+        self.studio = studio.Studio(lambda: self.link)
         self.server: server.HorizonServer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -230,6 +232,7 @@ class Orchestrator:
             self.link, (self.lan_ip, config.MEDIAMTX_WEBRTC_PORT)
         )
         self.server.record_toggle = self.toggle_recording
+        self.server.director = self.studio
         self.server.viewport_hook = self.stream.set_aspect
         self.server.wide_hook = self.stream.set_wide
         self.server.keyframe_hook = self.stream.request_keyframe
@@ -302,6 +305,11 @@ class Orchestrator:
         self.server = None
         self._runner = None
         if self.link:
+            try:
+                # a take on stage gives the world back before the link goes
+                self.studio.release_scene()
+            except Exception:
+                pass
             try:
                 # hand the camera (and its zoom) back to the game; the module
                 # stays loaded and the next Start picks it up again

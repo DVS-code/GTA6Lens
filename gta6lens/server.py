@@ -448,6 +448,14 @@ class HorizonServer:
 
     def _send_tick(self):
         now = time.time()
+        director = getattr(self, "director", None)
+        if director is not None and director.driving:
+            # the Synthesizer or a take shows its camera: the phone waits
+            if self._active_before:
+                self.rig.pause()
+                self._active_before = False
+            self.camera_target = "gta6lens"
+            return
         with self._lock:
             sample = self._sample
             last_rx = self._last_rx

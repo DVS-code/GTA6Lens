@@ -891,6 +891,7 @@ def run():
     win.resize(880, 470)
     win.show()
     code = app.exec()
+    orch.studio.close()
     orch.stop()
     sys.exit(code)
 
