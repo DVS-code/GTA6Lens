@@ -216,7 +216,7 @@ def find_block(proc: _Proc) -> int | None:
         if m is None or m.State != 0x1000 or (m.BaseAddress or 0) != addr or m.Protect not in (0x04, 0x40):
             continue
         head = Block()
-        if proc.read_into(addr, head, 16) and head.magic == MAGIC and head.version == VERSION:
+        if proc.read_into(addr, head, 16) and head.magic == MAGIC and 1 <= head.version <= VERSION:
             return addr
     return None
 
