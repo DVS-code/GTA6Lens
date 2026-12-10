@@ -250,7 +250,7 @@ class MainWindow(QWidget):
         sl.addSpacing(30)
         self.pages = QStackedWidget()
         self._pageButtons = QButtonGroup(self)
-        for i, name in enumerate(("Camera", "Recordings", "Help")):
+        for i, name in enumerate(("Camera", "Synthesizer", "Recordings", "Help")):
             b = QPushButton(name); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.setMinimumHeight(36)
             b.setStyleSheet(
@@ -269,6 +269,14 @@ class MainWindow(QWidget):
 
         main = QWidget(); ml = QVBoxLayout(main); ml.setContentsMargins(40, 34, 40, 28)
         self.pages.addWidget(self._build_dashboard())
+        from .studio_ui import SynthPage
+        self.synthPage = SynthPage(self.orch.studio)
+        # in a scroll area: the timeline wants a wide window, the other pages don't
+        synthScroll = QScrollArea(); synthScroll.setWidgetResizable(True)
+        synthScroll.setFrameShape(QFrame.NoFrame); synthScroll.setWidget(self.synthPage)
+        synthScroll.setStyleSheet("QScrollArea{background:transparent;}" + _scroll_css())
+        synthScroll.viewport().setStyleSheet("background:transparent;")
+        self.pages.addWidget(synthScroll)
         self.pages.addWidget(self._build_editor())
         self.pages.addWidget(self._build_help())
         ml.addWidget(self.pages)
@@ -585,6 +593,11 @@ class MainWindow(QWidget):
     def _on_page(self, idx):
         self.pages.setCurrentIndex(idx)
         if idx == 1:
+            # the timeline wants room
+            if self.width() < 1340 or self.height() < 660:
+                self.resize(max(self.width(), 1340), max(self.height(), 660))
+            self.synthPage.setFocus()
+        if idx == 2:
             self._load_recordings()
 
     def _on_launch_game(self):
@@ -710,7 +723,7 @@ class MainWindow(QWidget):
                 err = self.orch.recorder.last_error
                 if err and not self.orch.recorder.current_path:
                     self.hint.setText(f"Recording: {err}")
-                if self.pages.currentIndex() == 1:
+                if self.pages.currentIndex() == 2:
                     self._load_recordings()
         self._run_bg(self.orch.toggle_recording, done)
 
