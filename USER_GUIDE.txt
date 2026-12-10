@@ -63,19 +63,16 @@ USE IT
    also allow the camera for AR when Chrome asks (see POSITION TRACKING).
 5. Point the phone. Tap the round arrow (bottom right) to recenter.
 
-SYNTHESIZER AND TAKES (on the PC)
+SYNTHESIZER (on the PC)
 Open Synthesizer in the sidebar.
-- Camera moves: frame a shot (phone or game camera), press Key. Move,
-  press Key again, and once more. Press Play. Stop gives the camera back.
-  Click a diamond to edit that key; drag it to retime it.
-- Takes: press Record take, play out a scene, press it again. Reset puts
-  the world back to the take's start (the clock, you, and stand-ins for
-  the cars and people around you, with the game's traffic cleared). Play
-  acts it out. Release gives the world back to the game.
-- A take is a re-enactment: people and cars follow their recorded paths,
-  but actions (fights, phone calls, getting in and out of cars) and the
-  weather aren't replayed. Leave the controller alone while a take plays.
-  Details: docs/TAKES.md in the source.
+- Camera moves: frame a shot (phone, game camera, or Move the camera),
+  press Key. Move, press Key again, and once more. Press Play. Stop gives
+  the camera back. Click a diamond to edit that key; drag it to retime it.
+- Move the camera: drag the Move pad (forward, back, sideways), the Up/Dn
+  pad and the Look pad. Or click the timeline and use W A S D, Q / E (down,
+  up) and the arrow keys (look); hold Shift to go faster. Z / X zoom.
+  Level straightens the camera, From game camera starts again at the
+  game's camera, Go to key jumps to the selected key.
 
 ON THE PHONE
 - CAR VIEW: the camera rides with your vehicle. The views are Passenger,

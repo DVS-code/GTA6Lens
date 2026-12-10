@@ -4,8 +4,8 @@ Open **Synthesizer** in the desktop app's sidebar.
 
 ## Your first move, in under a minute
 
-1. Frame a shot. Use your phone (session running) or just the game's own
-   camera.
+1. Frame a shot. Use your phone (session running), the game's own camera,
+   or fly the camera from the PC (see [Move the camera](#move-the-camera)).
 2. Press **Key** (or **K**). The camera on screen becomes a key at the
    playhead, and the playhead moves on 3 seconds.
 3. Move the camera somewhere else and press **Key**. Do it once more.
@@ -20,7 +20,6 @@ Open **Synthesizer** in the desktop app's sidebar.
   - Click a key to select it and see that moment in game.
   - Drag a key to retime it.
   - Drag a shot's right edge to hold its last key longer.
-- **Scene track.** The take that plays along (see [TAKES.md](TAKES.md)).
 - **Ruler.** Click or drag to move the playhead. While stopped, the camera
   shows that moment in game.
 - **Navigating.** The mouse wheel zooms around the pointer, Shift + wheel
@@ -54,8 +53,29 @@ The panel under the timeline edits the selected key:
 **Loop** replays the sequence from the start when it ends.
 
 Sequences are saved by name with **Save**, opened with **Open…**, and kept in
-`%LOCALAPPDATA%\GTA6Lens\sequences\` as JSON. A sequence remembers the take
-that plays along with it.
+`%LOCALAPPDATA%\GTA6Lens\sequences\` as JSON.
+
+## Move the camera
+
+The panel beside the key editor flies the camera in game from the PC, like a
+drone. The first move takes the camera from wherever it is (the phone's, the
+game's, or the key on show) and pauses playback.
+
+| Control | Pad | Keyboard (click the timeline first) |
+|---|---|---|
+| Forward, back, sideways (along where the camera looks, level) | Move | W, S, A, D |
+| Up and down (straight) | Up/Dn | E, Q |
+| Turn and tilt | Look | Arrow keys |
+| Faster (3x) | | hold Shift |
+| Zoom | Wider, Closer | Z, X |
+
+- Pads spring back to the centre when you let go, and the camera eases to a
+  stop. **Speed** picks slow (1.5 m/s), normal (5 m/s) or fast (15 m/s).
+- **Level** takes out tilt and roll. **From game camera** starts again where
+  the game's own camera is. **Go to key** jumps to the selected key; adjust
+  it, then press **Use camera on screen** to update the key.
+- Press **Key** to keep the view; **Stop** hands the camera back to the phone
+  or the game.
 
 ## How the camera moves between keys
 
@@ -77,7 +97,7 @@ The editor is on the PC:
 - the phone is busy being the camera.
 
 The workflow keeps them apart: frame the shot on the phone, press Key on the
-PC. While the Synthesizer or a take plays, the phone's camera steps aside;
+PC. While the Synthesizer shows its camera, the phone's camera steps aside;
 Stop gives it back. Code: `gta6lens/synth.py` (model), `gta6lens/studio.py`
 (playback loop), `gta6lens/studio_ui.py` (page).
 

@@ -6,12 +6,14 @@
   keys on a timeline. Press Key and the camera on screen becomes a key; Play,
   Stop, Loop, shots that stay in the world or ride on the car, smooth /
   straight / hold keys, drag to retime, undo, and named sequences.
-- **Takes**: record the scene around the player (clock, camera, player,
-  vehicles, people) into named `.g6take` files. Reset puts the world back to
-  the first frame; Play acts it out again with stand-ins driven the way
-  SMMP-VI shows remote players. Documented in docs/TAKES.md.
-- Camera mod: shared block version 2 (the scene part). Z-ROX updated to
-  0.2.7.
+- **Move the camera** from the PC (Synthesizer page): drag pads or use
+  W A S D, Q / E and the arrow keys (Shift for faster) to fly the camera in
+  game like a drone, then press Key. Speed, zoom, Level, From game camera and
+  Go to key.
+- The phone shows a Key button while the Synthesizer is open.
+- Finds the game when it runs under larp.
+- Camera mod: shared block version 2 (it publishes the camera on screen).
+  Z-ROX updated to 0.2.7.
 
 ## 0.1.0
 
