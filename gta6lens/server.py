@@ -463,7 +463,7 @@ class HorizonServer:
         now = time.time()
         director = getattr(self, "director", None)
         if director is not None and director.driving:
-            # the Synthesizer or a take shows its camera: the phone waits
+            # the Synthesizer shows its camera: the phone waits
             if self._active_before:
                 self.rig.pause()
                 self._active_before = False

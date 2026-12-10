@@ -43,7 +43,7 @@ import time
 from . import config
 
 MAGIC = int.from_bytes(b"G6LCAM01", "little")
-VERSION = 2                      # 2: the scene part for Takes (SCENE_AT)
+VERSION = 2                      # 2: the camera on screen (VIEW_AT)
 ADDRESSES = (0x0000_4736_4C00_0000, 0x0000_4736_4D00_0000, 0x0000_4736_4E00_0000, 0x0000_4736_4F00_0000)
 RING = 16
 
@@ -101,58 +101,16 @@ APP_OFFSET = Block.active.offset            # what GTA6Lens writes: active .. ri
 APP_SIZE = ctypes.sizeof(Block) - APP_OFFSET
 GAME_SIZE = Block.seq.offset                # what the mod writes
 
-# ---- the scene part (mod/src/scene.rs), from mod version 2
-SCENE_AT = 1024
-SCENE_MAX = 128
-K_PLAYER, K_PED, K_VEHICLE = 1, 2, 3
-M_STILL, M_WALK, M_RUN, M_SPRINT, M_SEATED = 0, 1, 2, 3, 4
-E_PLAYER_CAR, E_DEAD = 1, 2
-SM_OFF, SM_HOLD, SM_PLAY = 0, 1, 2
-W_SPAWN, W_SEAT, W_CLOCK = 1, 2, 4
+# ---- the camera on screen (mod version 2: `View` at VIEW_AT), for Synthesizer keys
+VIEW_AT = 1024
 
 
-class Ent(ctypes.Structure):
-    _fields_ = [("key", ctypes.c_uint32), ("kind", ctypes.c_uint8), ("motion", ctypes.c_uint8),
-                ("flags", ctypes.c_uint8), ("_pad", ctypes.c_uint8),
-                ("model", ctypes.c_uint64), ("driver", ctypes.c_uint64), ("ride", ctypes.c_uint32),
-                ("pos", ctypes.c_float * 3), ("rot", ctypes.c_float * 3), ("vel", ctypes.c_float * 3)]
+class View(ctypes.Structure):
+    _fields_ = [("seq", ctypes.c_uint32), ("_pad", ctypes.c_uint32), ("t", ctypes.c_double),
+                ("pos", ctypes.c_double * 3), ("rot", ctypes.c_float * 3), ("fov", ctypes.c_float)]
 
 
-class SceneHead(ctypes.Structure):
-    _fields_ = [
-        ("out_seq", ctypes.c_uint32), ("out_frame", ctypes.c_uint32), ("out_t", ctypes.c_double),
-        ("shown_pos", ctypes.c_double * 3), ("shown_rot", ctypes.c_float * 3), ("shown_fov", ctypes.c_float),
-        ("clock", ctypes.c_uint32), ("out_n", ctypes.c_uint32),
-        ("ack", ctypes.c_uint32), ("puppets", ctypes.c_uint32), ("pending", ctypes.c_uint32),
-        ("warn", ctypes.c_uint32),
-        ("in_seq", ctypes.c_uint32), ("mode", ctypes.c_uint32), ("watch", ctypes.c_uint32),
-        ("cmd", ctypes.c_uint32), ("in_t", ctypes.c_double), ("want_clock", ctypes.c_uint32),
-        ("in_n", ctypes.c_uint32), ("radius", ctypes.c_float), ("_pad", ctypes.c_uint32 * 3),
-    ]
-
-
-assert ctypes.sizeof(Ent) == 64 and SceneHead.in_seq.offset == 80 and ctypes.sizeof(SceneHead) == 128
-SCENE_OUT = SCENE_AT + ctypes.sizeof(SceneHead)                 # the mod's entities
-SCENE_IN = SCENE_OUT + SCENE_MAX * ctypes.sizeof(Ent)           # the app's targets
-SCENE_IN_HEAD = SceneHead.mode.offset                           # mode .. _pad (the app's words)
-SCENE_IN_HEAD_SIZE = ctypes.sizeof(SceneHead) - SCENE_IN_HEAD
-
-
-def ent_dict(e: Ent) -> dict:
-    return {"key": int(e.key), "kind": int(e.kind), "motion": int(e.motion), "flags": int(e.flags),
-            "model": int(e.model), "driver": int(e.driver), "ride": int(e.ride),
-            "pos": tuple(e.pos), "rot": tuple(e.rot), "vel": tuple(e.vel)}
-
-
-def ent_from(d: dict) -> Ent:
-    e = Ent()
-    e.key, e.kind, e.motion, e.flags = d["key"], d["kind"], d.get("motion", 0), d.get("flags", 0)
-    e.model, e.driver, e.ride = d["model"], d.get("driver", 0), d.get("ride", 0)
-    for name in ("pos", "rot", "vel"):
-        v = d.get(name) or (0.0, 0.0, 0.0)
-        arr = getattr(e, name)
-        arr[0], arr[1], arr[2] = v
-    return e
+assert ctypes.sizeof(View) == 56
 
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -408,8 +366,6 @@ class CameraLink:
         self._vel = None
         self._car_pose = None
         self._ped_local = None
-        self._scene_seq = 0
-        self._scene_lock = threading.Lock()
         self._stop = threading.Event()
         self._monitored = monitor
         self._read_game()
@@ -475,8 +431,8 @@ class CameraLink:
         self.send_pose(None)
 
     def send_raw(self, space: str, pos, quat, fov: float) -> int:
-        """Show a camera already in GTA VI's frame (the Synthesizer's keys,
-        a take's camera): space "world" or "car" (metres along the vehicle's
+        """Show a camera already in GTA VI's frame (the Synthesizer's): space
+        "world" or "car" (metres along the vehicle's
         right / forward / up from its origin), quaternion columns right,
         forward, up, vertical field of view in the game's degrees."""
         if self._closed:
@@ -493,45 +449,34 @@ class CameraLink:
                         time.perf_counter(), game=True)
         return 1
 
-    # ---- the scene (Takes) ----
+    # ---- the camera on screen ----
     @property
-    def scene_supported(self) -> bool:
+    def view_supported(self) -> bool:
         return int(self.game.version) >= 2
 
-    def read_scene(self, with_ents: bool = True) -> dict | None:
-        """The mod's side of the scene part: the camera on screen, the clock,
-        the playback report and (with_ents) the last captured entities."""
-        if not self.scene_supported:
+    def read_view(self):
+        """The camera on screen as the mod last saw it: (pos, (pitch, roll, yaw), fov), or None."""
+        if not self.view_supported:
             return None
-        h = SceneHead()
+        v = View()
         for _ in range(4):
-            if not self._proc.read_into(self.block + SCENE_AT, h):
+            if not self._proc.read_into(self.block + VIEW_AT, v):
                 return None
-            if h.out_seq & 1:
+            if v.seq & 1:
                 time.sleep(0.0005)
                 continue
-            ents = []
-            n = min(int(h.out_n), SCENE_MAX)
-            if with_ents and n:
-                buf = (Ent * n)()
-                if not self._proc.read_into(self.block + SCENE_OUT, buf):
-                    return None
-                ents = [ent_dict(e) for e in buf]
             seq = ctypes.c_uint32()
-            if self._proc.read_into(self.block + SCENE_AT, seq) and seq.value == h.out_seq:
-                return {"frame": int(h.out_frame), "t": float(h.out_t),
-                        "shown": (tuple(h.shown_pos), tuple(h.shown_rot), float(h.shown_fov)),
-                        "clock": int(h.clock), "ents": ents,
-                        "ack": int(h.ack), "puppets": int(h.puppets), "pending": int(h.pending),
-                        "warn": int(h.warn)}
+            if self._proc.read_into(self.block + VIEW_AT, seq) and seq.value == v.seq:
+                return tuple(v.pos), tuple(v.rot), float(v.fov)
         return None
 
     def shown_camera(self):
         """The camera on screen, ours or the game's: (pos, quat, fov) in GTA
-        VI's world frame (quaternion columns right, forward, up), or None."""
-        sc = self.read_scene(with_ents=False)
-        if sc is not None:
-            pos, rot, fov = sc["shown"]
+        VI's world frame (quaternion columns right, forward, up), or None.
+        A mod from 0.1.0 only publishes the game's camera."""
+        got = self.read_view()
+        if got is not None:
+            pos, rot, fov = got
         else:
             if time.monotonic() - self._game_ok > 0.5:
                 return None
@@ -547,32 +492,6 @@ class CameraLink:
             return None
         ax = list(g.veh_axes)
         return tuple(g.veh_pos), (tuple(ax[0:3]), tuple(ax[3:6]), tuple(ax[6:9]))
-
-    def write_scene(self, mode: int, watch: bool, cmd: int, t: float, clock: int | None,
-                    ents: list, radius: float = 0.0) -> bool:
-        """The app's side of the scene part, under its seqlock. clock: seconds
-        into the day (None leaves the game's clock alone)."""
-        if self._closed or not self.scene_supported:
-            return False
-        ents = ents[:SCENE_MAX]
-        h = SceneHead()
-        h.mode, h.watch, h.cmd, h.in_t = mode, 1 if watch else 0, cmd & 0xFFFFFFFF, t
-        h.want_clock = 0 if clock is None else (int(clock) % 86400) + 1
-        h.in_n, h.radius = len(ents), radius
-        with self._scene_lock:
-            self._scene_seq = (self._scene_seq + 1) | 1
-            seq = ctypes.c_uint32(self._scene_seq)
-            at = self.block + SCENE_AT + SceneHead.in_seq.offset
-            ok = self._proc.write_from(at, ctypes.byref(seq), 4)
-            if ents:
-                buf = (Ent * len(ents))(*[ent_from(e) for e in ents])
-                ok &= self._proc.write_from(self.block + SCENE_IN, ctypes.byref(buf), ctypes.sizeof(buf))
-            ok &= self._proc.write_from(self.block + SCENE_AT + SCENE_IN_HEAD,
-                                        ctypes.byref(h, SCENE_IN_HEAD), SCENE_IN_HEAD_SIZE)
-            self._scene_seq += 1
-            seq.value = self._scene_seq
-            ok &= self._proc.write_from(at, ctypes.byref(seq), 4)
-        return bool(ok)
 
     def status(self, timeout: float = 0.0) -> dict | None:
         """What the rig and the phone need to know. None when the mod isn't answering.

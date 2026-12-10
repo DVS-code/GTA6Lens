@@ -4,10 +4,11 @@
 
   * Camera track: shots as blocks, keys as diamonds. Click a key to edit it
     below; drag it to retime it; drag a shot's right edge to lengthen it.
-  * Scene track: the take that plays along (Takes).
   * The ruler: click or drag to move the playhead (the camera shows that
     moment in game). Mouse wheel zooms around the pointer, Shift + wheel
     scrolls, double-click fits everything in view.
+  * Move the camera: drag the pads (or W A S D, Q / E, the arrow keys) to fly
+    the camera in game from the PC, then press Key to keep the view.
   * Keys: Space play / pause, K key, Delete, Ctrl+Z / Ctrl+Y, Home stop.
 """
 from __future__ import annotations
@@ -22,16 +23,14 @@ from PySide6.QtWidgets import (
     QPushButton, QFrame,
 )
 
-from . import synth, takes
+from . import synth
 from . import desktop as ui
 
 WORLD_COL = QColor(ui.ACCENT)
 CAR_COL = QColor("#4ea8ff")
-SCENE_COL = QColor(ui.GOOD)
 RULER_H = 26
-CAM_Y, CAM_H = 34, 52
-SCENE_Y, SCENE_H = 96, 26
-TIMELINE_H = SCENE_Y + SCENE_H + 10
+CAM_Y, CAM_H = 34, 60
+TIMELINE_H = CAM_Y + CAM_H + 12
 DIAMOND = 7
 
 
@@ -100,10 +99,6 @@ class Timeline(QWidget):
             shots = [(s.name, s.space, s.length, [k.t for k in s.keys]) for s in seq.shots]
             sel = st.deck.selected
             playhead = st.deck.time(time.perf_counter()) if st.deck.playing else st.deck.playhead
-            take = (st.take.name, st.take.duration) if st.take else None
-            stage = st.stage
-            recording = st.recorder is not None
-            rec_len = st.recorder.seconds if recording else 0.0
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
@@ -167,25 +162,6 @@ class Timeline(QWidget):
             p.setPen(QPen(col.lighter(130), 2))
             p.drawLine(QPointF(x1 - 3, CAM_Y + 12), QPointF(x1 - 3, CAM_Y + CAM_H - 12))
             start += length
-        # scene track
-        if take or recording:
-            name, length = (take if take and not recording else ("Recording…", rec_len))
-            col = QColor(ui.BAD) if recording else SCENE_COL
-            x0, x1 = self.x_of(0.0), self.x_of(length)
-            r = QRectF(x0 + 1, SCENE_Y, max(4.0, x1 - x0 - 2), SCENE_H)
-            fill = QColor(col); fill.setAlpha(36)
-            p.setPen(QPen(col, 1.2)); p.setBrush(fill)
-            p.drawRoundedRect(r, 6, 6)
-            p.setPen(QColor(ui.TXT))
-            p.setFont(QFont("Segoe UI", 8, QFont.DemiBold))
-            text = name if recording or stage == "off" else f"{name} · {stage}"
-            p.drawText(r.adjusted(8, 0, -6, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                       QFontMetrics(p.font()).elidedText(text, Qt.ElideRight, int(max(0, r.width() - 14))))
-        else:
-            p.setPen(QColor(ui.FAINT))
-            p.setFont(QFont("Segoe UI", 8))
-            p.drawText(QRectF(14, SCENE_Y, w - 28, SCENE_H), Qt.AlignVCenter | Qt.AlignLeft,
-                       "Scene: record a take or choose one below to play it along")
         # the playhead
         x = self.x_of(playhead)
         p.setPen(QPen(QColor(ui.TXT), 1.5))
@@ -293,14 +269,97 @@ class Timeline(QWidget):
         self.update()
 
 
+class Pad(QWidget):
+    """A drag pad: press and drag the knob, it springs back to the middle on
+    release. `vertical` pads move up and down only. value(): (x right, y up),
+    each -1..1, with a small dead zone in the middle."""
+
+    def __init__(self, caption: str, vertical: bool = False, size: int = 104):
+        super().__init__()
+        self.caption = caption
+        self.vertical = vertical
+        self._v = (0.0, 0.0)
+        self._held = False
+        self.setFixedSize(44 if vertical else size, size + 18)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setCursor(Qt.OpenHandCursor)
+
+    def value(self):
+        x, y = self._v
+        dead = lambda v: 0.0 if abs(v) < 0.08 else (v - math.copysign(0.08, v)) / 0.92
+        return dead(x), dead(y)
+
+    def _area(self):
+        return QRectF(1, 1, self.width() - 2, self.width() - 2 if not self.vertical else self.height() - 20)
+
+    def _set(self, pos):
+        r = self._area()
+        c = r.center()
+        x = 0.0 if self.vertical else (pos.x() - c.x()) / (r.width() / 2 - 12)
+        y = -(pos.y() - c.y()) / (r.height() / 2 - 12)
+        n = math.hypot(x, y)
+        if n > 1.0:
+            x, y = x / n, y / n
+        self._v = (x, y)
+        self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self._held = True
+            self.setCursor(Qt.ClosedHandCursor)
+            self._set(e.position())
+
+    def mouseMoveEvent(self, e):
+        if self._held:
+            self._set(e.position())
+
+    def mouseReleaseEvent(self, e):
+        self._held = False
+        self._v = (0.0, 0.0)
+        self.setCursor(Qt.OpenHandCursor)
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self._area()
+        p.setPen(QPen(QColor(ui.LINE_HI), 1))
+        p.setBrush(QColor(ui.FIELD))
+        p.drawRoundedRect(r, r.width() / 2 if not self.vertical else 18, r.width() / 2 if not self.vertical else 18)
+        c = r.center()
+        p.setPen(QPen(QColor(ui.LINE_HI), 1, Qt.DashLine))
+        if not self.vertical:
+            p.drawLine(QPointF(c.x(), r.top() + 10), QPointF(c.x(), r.bottom() - 10))
+            p.drawLine(QPointF(r.left() + 10, c.y()), QPointF(r.right() - 10, c.y()))
+        else:
+            p.drawLine(QPointF(c.x(), r.top() + 10), QPointF(c.x(), r.bottom() - 10))
+        x, y = self._v
+        k = QPointF(c.x() + x * (r.width() / 2 - 12), c.y() - y * (r.height() / 2 - 12))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ui.ACCENT) if self._held else QColor(ui.TXT))
+        p.drawEllipse(k, 11, 11)
+        p.setPen(QColor(ui.MUTED))
+        p.setFont(QFont("Segoe UI", 8))
+        p.drawText(QRectF(0, self.height() - 16, self.width(), 16), Qt.AlignCenter, self.caption)
+        p.end()
+
+
+MOVE_KEYS = {Qt.Key_W: (1, +1), Qt.Key_S: (1, -1), Qt.Key_D: (0, +1), Qt.Key_A: (0, -1),
+             Qt.Key_E: (2, +1), Qt.Key_Q: (2, -1)}
+LOOK_KEYS = {Qt.Key_Right: (0, +1), Qt.Key_Left: (0, -1), Qt.Key_Up: (1, +1), Qt.Key_Down: (1, -1)}
+
+
 class SynthPage(QWidget):
-    """Timeline, transport, the selected key, and Takes."""
+    """Timeline, transport, the selected key, and moving the camera."""
 
     def __init__(self, studio):
         super().__init__()
         self.studio = studio
         self._shown_sel = object()
         self._building = False
+        self._keys_down = set()
+        self._steering = False
+        self.setFocusPolicy(Qt.StrongFocus)
         self._build()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -384,10 +443,10 @@ class SynthPage(QWidget):
         outer.addWidget(frame)
         outer.addSpacing(14)
 
-        # below: the selected key | takes
+        # below: the selected key | moving the camera
         low = QHBoxLayout(); low.setSpacing(14)
         low.addWidget(self._build_inspector(), 3)
-        low.addWidget(self._build_takes(), 2)
+        low.addWidget(self._build_mover(), 2)
         outer.addLayout(low)
         outer.addStretch(1)
         self._reload_lists()
@@ -425,6 +484,7 @@ class SynthPage(QWidget):
         self.useCamBtn.clicked.connect(lambda: (self.studio.recapture_selected(), self._sync_inspector(True)))
         g.addWidget(self.useCamBtn, 3, 2, 1, 4)
         lay.addLayout(g)
+        lay.addStretch(1)
         self.fT.valueChanged.connect(lambda v: self._edit_key(t=v))
         self.fEase.activated.connect(lambda _: self._edit_key(ease=self.fEase.currentData()))
         for i in range(3):
@@ -435,36 +495,109 @@ class SynthPage(QWidget):
         self._sync_inspector(True)
         return box
 
-    def _build_takes(self):
+    def _build_mover(self):
         box = ui.panel()
         lay = QVBoxLayout(box); lay.setContentsMargins(16, 12, 16, 14); lay.setSpacing(8)
-        lay.addWidget(ui.caps("Takes · the whole scene"))
+        head = QHBoxLayout()
+        head.addWidget(ui.caps("Move the camera"))
+        head.addStretch(1)
+        self.speedBox = QComboBox(); self.speedBox.setStyleSheet(combo_css())
+        for name in ("Slow", "Normal", "Fast"):
+            self.speedBox.addItem(name, name.lower())
+        self.speedBox.setCurrentIndex(1)
+        self.speedBox.setToolTip("How fast the camera flies (hold Shift for 3x)")
+        self.speedBox.currentIndexChanged.connect(
+            lambda _: setattr(self.studio, "speed", self.speedBox.currentData()))
+        head.addWidget(ui.label("Speed", 11, ui.MUTED)); head.addWidget(self.speedBox)
+        lay.addLayout(head)
+        pads = QHBoxLayout(); pads.setSpacing(14)
+        self.movePad = Pad("Move · W A S D")
+        self.movePad.setToolTip("Drag: forward / back and left / right, along where the camera looks")
+        self.risePad = Pad("Up/Dn", vertical=True)
+        self.risePad.setToolTip("Drag up or down: the camera rises or sinks (E / Q)")
+        self.lookPad = Pad("Look · arrows")
+        self.lookPad.setToolTip("Drag: turn left / right and tilt up / down")
+        pads.addStretch(1)
+        for w in (self.movePad, self.risePad, self.lookPad):
+            pads.addWidget(w)
+        pads.addStretch(1)
+        lay.addLayout(pads)
         row = QHBoxLayout(); row.setSpacing(8)
-        self.recBtn = ui.button("●  Record take", "danger", 36)
-        self.recBtn.setToolTip("Records the clock, the camera, the player and the people and vehicles "
-                               "around them. Press again to stop and save.")
-        self.resetBtn = ui.button("Reset", "secondary", 36)
-        self.resetBtn.setToolTip("Puts the world back to the take's first frame")
-        self.releaseBtn = ui.button("Release", "secondary", 36)
-        self.releaseBtn.setToolTip("Gives the world back to the game (traffic, people, the clock)")
-        row.addWidget(self.recBtn); row.addWidget(self.resetBtn); row.addWidget(self.releaseBtn)
-        row.addStretch(1)
+        self.fromGameBtn = ui.button("From game camera", "secondary", 30)
+        self.fromGameBtn.setToolTip("Start again where the game's own camera is")
+        self.fromKeyBtn = ui.button("Go to key", "secondary", 30)
+        self.fromKeyBtn.setToolTip("Jump to the selected key to adjust it, then press Use camera on screen")
+        self.levelBtn = ui.button("Level", "secondary", 30)
+        self.levelBtn.setToolTip("Straighten the camera: no tilt, no roll")
+        for w in (self.fromGameBtn, self.fromKeyBtn, self.levelBtn):
+            row.addWidget(w)
         lay.addLayout(row)
-        row2 = QHBoxLayout(); row2.setSpacing(8)
-        self.takeBox = QComboBox(); self.takeBox.setStyleSheet(combo_css())
-        self.takeBox.setToolTip("The take that plays along with the timeline")
-        self.takeBox.activated.connect(self._choose_take)
-        self.takeName = QLineEdit(); self.takeName.setStyleSheet(field_css())
-        self.takeName.setPlaceholderText("Rename take…"); self.takeName.setFixedWidth(130)
-        self.takeName.returnPressed.connect(self._rename_take)
-        row2.addWidget(self.takeBox, 1); row2.addWidget(self.takeName)
-        lay.addLayout(row2)
-        self.takeInfo = ui.label("", 12, ui.MUTED); self.takeInfo.setWordWrap(True)
-        lay.addWidget(self.takeInfo)
-        self.recBtn.clicked.connect(self._record)
-        self.resetBtn.clicked.connect(self.studio.reset)
-        self.releaseBtn.clicked.connect(self.studio.release_scene)
+        frow = QHBoxLayout(); frow.setSpacing(8)
+        self.zoomOut = ui.button("Wider", "secondary", 28)
+        self.zoomIn = ui.button("Closer", "secondary", 28)
+        self.zoomOut.setToolTip("Wider (Z)"); self.zoomIn.setToolTip("Closer (X)")
+        self.fovLab = ui.label("FOV —", 12, ui.MUTED, 500, ui.MONO)
+        frow.addWidget(ui.label("Zoom", 11, ui.MUTED)); frow.addWidget(self.zoomOut); frow.addWidget(self.zoomIn)
+        frow.addWidget(self.fovLab); frow.addStretch(1)
+        lay.addLayout(frow)
+        self.moverInfo = ui.label("", 12, ui.MUTED); self.moverInfo.setWordWrap(True)
+        lay.addWidget(self.moverInfo)
+        self.fromGameBtn.clicked.connect(self.studio.free_from_game)
+        self.fromKeyBtn.clicked.connect(self.studio.free_from_key)
+        self.levelBtn.clicked.connect(self.studio.free_level)
+        self.zoomOut.clicked.connect(lambda: self._zoom(+5.0))
+        self.zoomIn.clicked.connect(lambda: self._zoom(-5.0))
         return box
+
+    def _zoom(self, d):
+        info = self.studio.free_info()
+        if info is None:
+            if not self.studio.free_from_game():
+                return
+            info = self.studio.free_info()
+        self.studio.free_fov(info[3] + d)
+
+    # ---- keyboard flying (held keys) ----
+    def keyPressEvent(self, e):
+        if e.isAutoRepeat():
+            return
+        k = e.key()
+        if k in MOVE_KEYS or k in LOOK_KEYS or k == Qt.Key_Shift:
+            self._keys_down.add(k)
+        elif k == Qt.Key_Z:
+            self._zoom(+5.0)
+        elif k == Qt.Key_X:
+            self._zoom(-5.0)
+        else:
+            super().keyPressEvent(e)
+
+    def keyReleaseEvent(self, e):
+        if e.isAutoRepeat():
+            return
+        self._keys_down.discard(e.key())
+        super().keyReleaseEvent(e)
+
+    def focusOutEvent(self, e):
+        self._keys_down.clear()
+        super().focusOutEvent(e)
+
+    def _steer(self):
+        """Pads and held keys -> the Studio's on-screen camera."""
+        move, look = [0.0, 0.0, 0.0], [0.0, 0.0]
+        for k in self._keys_down:
+            if k in MOVE_KEYS:
+                i, s_ = MOVE_KEYS[k]; move[i] += s_
+            elif k in LOOK_KEYS:
+                i, s_ = LOOK_KEYS[k]; look[i] += s_
+        mx, my = self.movePad.value()
+        move[0] += mx; move[1] += my
+        move[2] += self.risePad.value()[1]
+        lx, ly = self.lookPad.value()
+        look[0] += lx; look[1] += ly
+        active = any(abs(v) > 1e-3 for v in move + look)
+        if active or self._steering:
+            self.studio.steer(move, look, Qt.Key_Shift in self._keys_down)
+        self._steering = active
 
     # ------------------------------------------------------------ actions
     def _key(self):
@@ -531,37 +664,6 @@ class SynthPage(QWidget):
         self.timeline.fit()
         self._after_edit()
 
-    def _record(self):
-        self.studio.record_toggle()
-        self._reload_lists()
-
-    def _choose_take(self, idx):
-        name = self.takeBox.itemData(idx)
-        if name:
-            self.studio.attach_take(name)
-        else:
-            self.studio.detach_take()
-        self.timeline.fit()
-
-    def _rename_take(self):
-        new = synth.safe_name(self.takeName.text().strip())
-        st = self.studio
-        if not new or st.take is None:
-            return
-        with st._lock:
-            old = takes.path_of(st.take.name)
-            if new.lower() in {n.lower() for n in takes.list_saved()}:
-                st.message = f"There is already a take called {new}."
-                return
-            st.take.name = new
-            path = takes.save(st.take)
-            if old.exists() and old != path:
-                old.unlink()
-            st.deck.seq.take = new
-            st.message = f"Renamed to {new}."
-        self.takeName.clear()
-        self._reload_lists()
-
     # ------------------------------------------------------------ refresh
     def _reload_lists(self):
         self.openBox.blockSignals(True)
@@ -570,17 +672,6 @@ class SynthPage(QWidget):
         for n in synth.list_saved():
             self.openBox.addItem(n, n)
         self.openBox.blockSignals(False)
-        cur = self.studio.take.name if self.studio.take else None
-        self.takeBox.blockSignals(True)
-        self.takeBox.clear()
-        self.takeBox.addItem("No take on the timeline", None)
-        for n in takes.list_saved():
-            self.takeBox.addItem(n, n)
-        if cur:
-            i = self.takeBox.findData(cur)
-            if i >= 0:
-                self.takeBox.setCurrentIndex(i)
-        self.takeBox.blockSignals(False)
 
     def _sync_inspector(self, force=False):
         st = self.studio
@@ -628,26 +719,21 @@ class SynthPage(QWidget):
             self.loopBtn.blockSignals(True); self.loopBtn.setChecked(s["loop"]); self.loopBtn.blockSignals(False)
         self.loopBtn.setStyleSheet(ui.button_style("primary" if s["loop"] else "secondary", 44))
         self.msg.setText(s["message"])
-        if s["recording"]:
-            self.recBtn.setText(f"■  Stop  {s['rec_seconds']:.1f} s")
-            self.takeInfo.setText(f"Recording · {s['rec_actors']} actors so far")
+        self._steer()
+        info = self.studio.free_info()
+        if info is not None:
+            (x, y, z), yaw, pitch, fov = info
+            self.fovLab.setText(f"FOV {fov:.0f}°")
+            self.moverInfo.setText(f"You have the camera · {x:.1f}, {y:.1f}, {z:.1f} · heading "
+                                   f"{yaw % 360:.0f}° · tilt {pitch:+.0f}°. Press Key to keep this view; "
+                                   "Stop hands it back.")
         else:
-            self.recBtn.setText("●  Record take")
-            if s["take"]:
-                r = s["report"]
-                stage = {"off": "not on stage (press Reset or Play)", "preparing": "setting the scene…",
-                         "ready": "on stage, ready", "playing": "playing"}[s["stage"]]
-                extra = ""
-                if s["stage"] != "off" and r:
-                    extra = f" · {r.get('puppets', 0)} stand-ins"
-                    if r.get("pending"):
-                        extra += f", {r['pending']} still coming"
-                self.takeInfo.setText(f"{s['take']} · {s['take_length']:.1f} s · {stage}{extra}")
-            else:
-                self.takeInfo.setText("Record a take to capture the whole scene, then Reset puts the "
-                                      "world back to its start and Play acts it out again.")
-        self.resetBtn.setEnabled(bool(s["take"]) and not s["recording"])
-        self.releaseBtn.setEnabled(s["stage"] != "off")
+            self.fovLab.setText("FOV —")
+            self.moverInfo.setText("Drag a pad (or click the timeline, then use W A S D, Q / E and the "
+                                   "arrow keys) to fly the camera in game. It starts from the camera on "
+                                   "screen. Hold Shift to go faster.")
+        self.fromKeyBtn.setEnabled(s["has_selection"])
+        self.levelBtn.setEnabled(info is not None)
         if s["playing"]:
             self._sync_inspector()
         self.timeline.update()

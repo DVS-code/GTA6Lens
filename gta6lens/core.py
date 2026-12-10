@@ -101,7 +101,7 @@ class Orchestrator:
         self.recorder.on_dedicated_failed = lambda: setattr(self.stream, "dedicated_failed", True)
         # The player's vehicle, from the camera mod's block.
         self.car = carpose.CarTracker(lambda: self.link)
-        # The Synthesizer and Takes (they drive the camera instead of the phone while playing).
+        # The Synthesizer (it drives the camera instead of the phone while it plays).
         self.studio = studio.Studio(lambda: self.link)
         self.server: server.HorizonServer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -305,11 +305,6 @@ class Orchestrator:
         self.server = None
         self._runner = None
         if self.link:
-            try:
-                # a take on stage gives the world back before the link goes
-                self.studio.release_scene()
-            except Exception:
-                pass
             try:
                 # hand the camera (and its zoom) back to the game; the module
                 # stays loaded and the next Start picks it up again

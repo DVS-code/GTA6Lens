@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 DVS-code
-"""Small maths in GTA VI's own frame, for the Synthesizer and Takes.
+"""Small maths in GTA VI's own frame, for the Synthesizer.
 
 GTA VI's world: x east, y north, z up (metres). An orientation is either a
 quaternion (x, y, z, w) whose matrix columns are right, forward, up (what the

@@ -29,8 +29,6 @@
 
 extern crate alloc;
 
-pub mod scene;
-
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -46,7 +44,7 @@ zrox::register!(register);
 
 /// "G6LCAM01".
 pub const MAGIC: u64 = u64::from_le_bytes(*b"G6LCAM01");
-/// 2: the scene part for Takes ([`scene::Scene`] at [`scene::SCENE_AT`]).
+/// 2: the camera on screen ([`View`] at [`VIEW_AT`]), for the Synthesizer's keys.
 pub const VERSION: u32 = 2;
 /// Where the block may go (the first that is free). Away from Z-ROX's bus and the title's memory.
 pub const ADDRESSES: [usize; 4] = [0x0000_4736_4C00_0000, 0x0000_4736_4D00_0000, 0x0000_4736_4E00_0000, 0x0000_4736_4F00_0000];
@@ -134,6 +132,25 @@ const _: () = {
     assert!(core::mem::offset_of!(Block, seq) == 224);
     assert!(core::mem::offset_of!(Block, ring) == 256);
     assert!(core::mem::size_of::<Block>() == 256 + 48 * RING);
+};
+
+/// Where the camera on screen is published, after the [`Block`] (version 2).
+pub const VIEW_AT: usize = 1024;
+
+/// The camera on screen, written by the mod every frame (seqlock `seq`).
+#[repr(C)]
+pub struct View {
+    pub seq: u32,       // 0
+    pub _pad: u32,      // 4
+    pub t: f64,         // 8: the mod's clock (s)
+    pub pos: [f64; 3],  // 16: world
+    pub rot: [f32; 3],  // 40: pitch, roll, yaw (radians)
+    pub fov: f32,       // 52: vertical, degrees
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<View>() == 56);
+    assert!(VIEW_AT >= core::mem::size_of::<Block>() && VIEW_AT + 56 <= SIZE);
 };
 
 fn now_s() -> f64 {
@@ -327,7 +344,6 @@ struct State {
     err_at: u64,
     /// The camera on screen when ours shows (world position, rotation, fov).
     shown: Option<(Vec3, Rotation, f32)>,
-    director: scene::Director,
 }
 
 impl State {
@@ -586,14 +602,26 @@ fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
     Ok(Flow::Continue)
 }
 
-/// Takes: the scene captured and played back (scene.rs), after the camera's own tick.
-fn scene_tick(g: &Game<'_>, st: &mut State) {
-    let shown = st.shown.unwrap_or_else(|| {
+/// Publishes the camera on screen (ours, else the game's) after the camera's own tick: the
+/// Synthesizer turns it into a key.
+fn publish_view(g: &Game<'_>, st: &State) {
+    let (p, r, fov) = st.shown.unwrap_or_else(|| {
         let c = g.gameplay_camera();
         (c.position, c.rotation, c.fov)
     });
-    let in_game = g.player().is_ok() && !g.cutscene_active();
-    st.director.tick(g, st.block as usize, shown, in_game);
+    let v = (st.block as usize + VIEW_AT) as *mut View;
+    // SAFETY: our block; the app reads it under seq.
+    unsafe {
+        let q = read_volatile(addr_of!((*v).seq)).wrapping_add(1) | 1;
+        write_volatile(addr_of_mut!((*v).seq), q);
+        fence(Ordering::Release);
+        write_volatile(addr_of_mut!((*v).t), now_s());
+        write_volatile(addr_of_mut!((*v).pos), [p.x as f64, p.y as f64, p.z as f64]);
+        write_volatile(addr_of_mut!((*v).rot), [r.pitch, r.roll, r.yaw]);
+        write_volatile(addr_of_mut!((*v).fov), fov);
+        fence(Ordering::Release);
+        write_volatile(addr_of_mut!((*v).seq), q.wrapping_add(1));
+    }
 }
 
 fn register(m: &mut Mod) {
@@ -618,14 +646,13 @@ fn register(m: &mut Mod) {
             logged_reason: u32::MAX,
             err_at: 0,
             shown: None,
-            director: scene::Director::default(),
         });
         let s2 = s.clone();
         g.every(1, move |g| {
             let mut guard = s2.borrow_mut();
             let Some(st) = guard.as_mut() else { return Ok(Flow::Stop) };
             let r = tick(g, st);
-            scene_tick(g, st);
+            publish_view(g, st);
             match r {
                 Ok(f) => Ok(f),
                 Err(e) => {
@@ -646,7 +673,6 @@ fn register(m: &mut Mod) {
     let s = state.clone();
     m.on_unload(move |g| {
         if let Some(st) = s.borrow_mut().as_mut() {
-            st.director.release(g);
             st.release(g, 0);
             // SAFETY: our block.
             unsafe { write_volatile(addr_of_mut!((*st.block).state), ST_IDLE) };

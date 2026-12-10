@@ -247,7 +247,6 @@ class Sequence:
     name: str = "Untitled"
     shots: list = field(default_factory=list)
     loop: bool = False
-    take: str | None = None        # a Take that plays along (takes.py), by name
 
     @property
     def duration(self) -> float:
@@ -276,17 +275,15 @@ class Sequence:
 
     def to_dict(self):
         return {"format": "gta6lens-sequence", "version": 1, "name": self.name, "loop": self.loop,
-                "take": self.take, "shots": [s.to_dict() for s in self.shots]}
+                "shots": [s.to_dict() for s in self.shots]}
 
     @classmethod
     def from_dict(cls, d):
         if not isinstance(d, dict) or d.get("format") != "gta6lens-sequence":
             raise ValueError("not a GTA6Lens sequence")
-        take = d.get("take")
         return cls(name=str(d.get("name") or "Untitled")[:60],
                    shots=[Shot.from_dict(s) for s in d.get("shots") or []][:200],
-                   loop=bool(d.get("loop", False)),
-                   take=str(take)[:80] if isinstance(take, str) and take else None)
+                   loop=bool(d.get("loop", False)))
 
 
 # ---------------------------------------------------------------- files
@@ -338,12 +335,11 @@ class Deck:
         self._undo: list = []
         self._redo: list = []
         self.dirty = False
-        self.scene_length = 0.0        # a take playing along can run past the shots
 
     # ---- transport ----
     @property
     def duration(self) -> float:
-        return max(self.seq.duration, self.scene_length)
+        return self.seq.duration
 
     @property
     def engaged(self) -> bool:
