@@ -43,6 +43,8 @@ use alloc::vec::Vec;
 
 use zrox::menu::{Event, Menu, MenuHandler, Page, Row};
 
+mod extras;
+mod menyoo_data;
 mod names;
 mod vmod_names;
 mod wd_tables;
@@ -117,6 +119,7 @@ fn register(m: &mut Mod) {
     // Unloading (the menu's "Unload VITrainer"): put back what the trainer changed; VITrainer itself stops
     // the timers (noclip, No NPCs) and closes the menu.
     m.on_unload(|g| {
+        extras::unload(g);
         let cam = DRIFT_CAM_ID.swap(-1, core::sync::atomic::Ordering::Relaxed);
         if cam >= 0 {
             let _ = g.stop_rendering_cameras(0);
@@ -140,9 +143,13 @@ fn register(m: &mut Mod) {
         // The saved "Run inside the game's scripts" choice, from the start.
         g.set_run_in_scripts(g.store().get_bool("in_scripts").unwrap_or(true));
         NO_COSMETIC.store(g.store().get_bool("veh_no_cosmetic").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
+        DELETE_PREVIOUS.store(g.store().get_bool("spawn_delete_previous").unwrap_or(true), core::sync::atomic::Ordering::Relaxed);
         watch_cosmetic_damage(g);
         DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
         load_drift_settings(g);
+        // The Vignette setting is gone from Graphics: forget a saved "off" so it can't stick.
+        let _ = g.store().remove("gfx_vignette");
+        extras::load(g);
         watch_drift_camera(g);
         g.every(2000, |g| {
             if NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed) {
@@ -444,6 +451,8 @@ fn seat_in_new_vehicle(g: &Game<'_>, h: zrox::ScriptHandle, old: Option<zrox::Sc
             if let Some(look) = &look {
                 look.apply(&car);
             }
+            // Spawned vehicles never have a tracker.
+            keep_tracker_off(g, h);
             if !ready {
                 zrox::log!("spawn: the vehicle never got ready; not seating the player");
                 say(g, "The vehicle is there, but not ready to get in yet: walk up to it");
@@ -463,7 +472,7 @@ fn seat_in_new_vehicle(g: &Game<'_>, h: zrox::ScriptHandle, old: Option<zrox::Sc
                 say(g, "Couldn't put you in the vehicle: walk up to it");
                 return Ok(());
             }
-            if let Some(old) = old.and_then(|h| g.vehicle_from_handle(h)) {
+            if let Some(old) = old.filter(|_| DELETE_PREVIOUS.load(core::sync::atomic::Ordering::Relaxed)).and_then(|h| g.vehicle_from_handle(h)) {
                 if old.handle().ok() != Some(h) {
                     match old.entity().delete() {
                         Ok(()) => zrox::log!("spawn: removed the vehicle the player was in"),
@@ -476,6 +485,30 @@ fn seat_in_new_vehicle(g: &Game<'_>, h: zrox::ScriptHandle, old: Option<zrox::Sc
     );
     Ok(())
 }
+
+/// Takes the tracker off vehicle `h` now and keeps it off (the game puts it back) for as long as
+/// the vehicle exists. Once per vehicle.
+fn keep_tracker_off(g: &Game<'_>, h: zrox::ScriptHandle) {
+    static WATCHED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    // The last few vehicles watched (their handles' first words), so one vehicle isn't watched twice.
+    let key = h.0[0] ^ h.0[1].rotate_left(17);
+    if WATCHED.swap(key, core::sync::atomic::Ordering::Relaxed) == key {
+        return;
+    }
+    if let Some(v) = g.vehicle_from_handle(h) {
+        let _ = v.remove_tracker();
+    }
+    g.every(250, move |g| match g.vehicle_from_handle(h) {
+        Some(v) => {
+            let _ = v.remove_tracker();
+            Ok(Flow::Continue)
+        }
+        None => Ok(Flow::Stop),
+    });
+}
+
+/// Spawn vehicle > Delete previous vehicle: the vehicle you were in goes when you spawn another.
+static DELETE_PREVIOUS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(true);
 
 /// How many vehicles are saved.
 fn car_count(g: &Game<'_>) -> usize {
@@ -544,13 +577,112 @@ const VEHICLE: u32 = 3;
 const WEAPONS: u32 = 4;
 const WORLD: u32 = 5;
 const WEATHER: u32 = 6;
-const MAIN_WEAPONS: usize = 3;
+/// Spawn vehicle: the categories, then one category's vehicles ([`SPAWN`]).
+const SPAWN_CATS: u32 = 33;
+/// Weapons: one category's weapons (the Weapons page lists the categories).
+const WEAPON_LIST: u32 = 35;
+
+/// The spawner's categories, most wanted first: (name, the game's vehicle classes in it).
+const SPAWN_CATEGORIES: [(&str, &[u8]); 26] = [
+    ("Super", &[7]),
+    ("Sports", &[6]),
+    ("Muscle", &[4]),
+    ("Sports classics", &[5]),
+    ("Coupes", &[3]),
+    ("Sedans", &[1]),
+    ("Compacts", &[0]),
+    ("SUVs", &[2]),
+    ("Pickups", &[29]),
+    ("Trucks & commercial", &[20]),
+    ("Trailers", &[]),
+    ("Off-road", &[9]),
+    ("Vans", &[12]),
+    ("Motorcycles", &[8]),
+    ("Emergency", &[18]),
+    ("Military", &[19]),
+    ("Helicopters", &[15]),
+    ("Planes", &[16]),
+    ("Boats", &[14]),
+    ("Industrial", &[10]),
+    ("Utility", &[11]),
+    ("Service", &[17]),
+    ("Bicycles", &[13]),
+    ("Carts", &[23]),
+    ("Trains", &[21]),
+    ("Other", &[]),
+];
+const CAT_TRAILERS: usize = 10;
+const CAT_OTHER: usize = 25;
+
+/// A vehicle's category in [`SPAWN_CATEGORIES`]: trailers by name, the rest by the game's own
+/// vehicle class (see `Game::vehicle_kinds`); anything else is Other.
+fn spawn_category(class: u8, name: &str) -> usize {
+    let n = name.to_ascii_lowercase();
+    if n.contains("trailer") || n.contains("tanker") {
+        return CAT_TRAILERS;
+    }
+    SPAWN_CATEGORIES.iter().position(|(_, cs)| cs.contains(&class)).unwrap_or(CAT_OTHER)
+}
+
+/// The Weapons page's categories, most used first (any others go after them).
+const WEAPON_CATEGORY_ORDER: [&str; 12] = [
+    "Pistols", "SMGs", "Assault rifles", "Shotguns", "Sniper rifles", "Machine guns", "Launchers", "Heavy weapons", "Throwables", "Melee", "Stun guns", "Other",
+];
+
+/// A weapon's category: launchers by name (grenade, rocket, homing and other launchers, RPGs),
+/// whatever group the game puts them in; the rest by their group.
+fn weapon_category(w: &WeaponModel) -> String {
+    let n = w.name.to_ascii_lowercase();
+    if ["launcher", "rpg", "rocket", "bazooka", "homing", "missile", "glr", "h-at"].iter().any(|k| n.contains(k)) {
+        return String::from("Launchers");
+    }
+    weapon_category_name(&w.group)
+}
+
+/// A weapon group's name as a category ("Pistol" -> "Pistols").
+fn weapon_category_name(group: &str) -> String {
+    let g = group.to_ascii_lowercase();
+    let name = if g.is_empty() {
+        "Other"
+    } else if g.contains("pistol") || g.contains("handgun") || g.contains("revolver") {
+        "Pistols"
+    } else if g.contains("smg") || g.contains("submachine") || g.contains("sub-machine") {
+        "SMGs"
+    } else if g.contains("shotgun") {
+        "Shotguns"
+    } else if g.contains("sniper") {
+        "Sniper rifles"
+    } else if g.contains("machine gun") || g == "mg" || g.contains("lmg") {
+        "Machine guns"
+    } else if g.contains("rifle") {
+        "Assault rifles"
+    } else if g.contains("launcher") {
+        "Launchers"
+    } else if g.contains("heavy") {
+        "Heavy weapons"
+    } else if g.contains("throw") || g.contains("explosive") || g.contains("grenade") {
+        "Throwables"
+    } else if g.contains("melee") || g.contains("unarmed") {
+        "Melee"
+    } else if g.contains("stun") {
+        "Stun guns"
+    } else {
+        return String::from(group);
+    };
+    String::from(name)
+}
+const MAIN_WEAPONS: usize = 2;
 const MAIN_WORLD: usize = 4;
-const MAIN_CAMERA: usize = 5;
-const MAIN_SETTINGS: usize = 6;
-const MAIN_UNLOAD: usize = 7;
+const MAIN_CAMERA: usize = 6;
+const MAIN_GRAPHICS: usize = 7;
+const MAIN_SETTINGS: usize = 8;
+const MAIN_UNLOAD: usize = 9;
+/// Graphics: the game's own picture effects.
+const GRAPHICS: u32 = 31;
 const SETTINGS: u32 = 20;
 const SETTINGS_PICK: u32 = 21;
+/// Menu settings > Theme.
+const THEME_PICK: u32 = 32;
 
 /// One look setting of the menu: its style key, its name, its choices `(name, value)` and the
 /// default value. Colours are `RRGGBB`.
@@ -564,7 +696,7 @@ struct StyleField {
 /// "Highlight color" value meaning "the menu color".
 const SAME_AS_MENU: &str = "accent";
 
-const STYLE_FIELDS: [StyleField; 7] = [
+const STYLE_FIELDS: [StyleField; 8] = [
     StyleField {
         key: "accent",
         label: "Menu color",
@@ -616,7 +748,68 @@ const STYLE_FIELDS: [StyleField; 7] = [
         options: &[("Small", "1"), ("Medium", "1.25"), ("Large (default)", "1.5"), ("Larger", "1.75"), ("Huge", "2")],
         default: "1.5",
     },
+    StyleField {
+        key: "layout",
+        label: "Menu look",
+        options: &[("Menyoo (default)", "menyoo"), ("VITrainer", "vitrainer")],
+        default: "menyoo",
+    },
 ];
+
+/// One of Menyoo DX12's 16 menu themes (MIT, (c) 2026 joeplenty): the title box, background,
+/// title text, option text, highlighted text, counter text and highlight colours.
+struct Theme {
+    name: &'static str,
+    titlebox: &'static str,
+    panel: &'static str,
+    panel_alpha: &'static str,
+    title_text: &'static str,
+    text: &'static str,
+    text_highlight: &'static str,
+    count_text: &'static str,
+    highlight: &'static str,
+    highlight_alpha: &'static str,
+    thin_line: bool,
+}
+
+const THEMES: [Theme; 16] = [
+    Theme { name: "Menyoo Classic Cyan", titlebox: "00FFFF", panel: "0A0A0A", panel_alpha: "0.78", title_text: "FFFFFF", text: "FFFFFF", text_highlight: "000000", count_text: "FFFFFF", highlight: "FFFFFF", highlight_alpha: "0.83", thin_line: true },
+    Theme { name: "GTA Neon Revamp", titlebox: "00E0F5", panel: "0A0A0E", panel_alpha: "0.83", title_text: "FFFFFF", text: "FFFFFF", text_highlight: "000000", count_text: "FFFFFF", highlight: "FFFFFF", highlight_alpha: "0.87", thin_line: true },
+    Theme { name: "Coastal City Sunset", titlebox: "EB308C", panel: "0E0814", panel_alpha: "0.83", title_text: "FFFFFF", text: "FFF5FC", text_highlight: "0C0612", count_text: "FFFFFF", highlight: "FFE8F4", highlight_alpha: "0.88", thin_line: true },
+    Theme { name: "Midnight Neon", titlebox: "2A1260", panel: "080A12", panel_alpha: "0.85", title_text: "5CF2FF", text: "EEF6FF", text_highlight: "0A0C16", count_text: "5CF2FF", highlight: "58ECFF", highlight_alpha: "0.86", thin_line: true },
+    Theme { name: "Black & Green", titlebox: "000000", panel: "000000", panel_alpha: "0.51", title_text: "00FF64", text: "00FF64", text_highlight: "000000", count_text: "00FF64", highlight: "00FF64", highlight_alpha: "0.82", thin_line: false },
+    Theme { name: "Black & Teal", titlebox: "000000", panel: "000000", panel_alpha: "0.65", title_text: "00FFFF", text: "00FFFF", text_highlight: "000000", count_text: "00FFFF", highlight: "00FFFF", highlight_alpha: "0.73", thin_line: false },
+    Theme { name: "Black & Red", titlebox: "000000", panel: "000000", panel_alpha: "0.71", title_text: "FF2020", text: "FF4040", text_highlight: "FFFFFF", count_text: "FF3030", highlight: "DC1414", highlight_alpha: "0.65", thin_line: false },
+    Theme { name: "Black & White", titlebox: "000000", panel: "000000", panel_alpha: "0.55", title_text: "FFFFFF", text: "FFFFFF", text_highlight: "000000", count_text: "FFFFFF", highlight: "FFFFFF", highlight_alpha: "0.75", thin_line: false },
+    Theme { name: "Black & Yellow", titlebox: "000000", panel: "000000", panel_alpha: "0.55", title_text: "FFFF64", text: "FFFF64", text_highlight: "000000", count_text: "FFFF64", highlight: "FFFF64", highlight_alpha: "0.75", thin_line: false },
+    Theme { name: "White & Green", titlebox: "FFFFFF", panel: "000000", panel_alpha: "0.57", title_text: "00D255", text: "00FF64", text_highlight: "000000", count_text: "00B44B", highlight: "00FF7D", highlight_alpha: "0.73", thin_line: false },
+    Theme { name: "White & Teal", titlebox: "FFFFFF", panel: "000000", panel_alpha: "0.57", title_text: "00C3D7", text: "00FFFF", text_highlight: "000000", count_text: "00B9C8", highlight: "00FFFF", highlight_alpha: "0.73", thin_line: false },
+    Theme { name: "White & Red", titlebox: "FFFFFF", panel: "000000", panel_alpha: "0.71", title_text: "E11010", text: "FFFFFF", text_highlight: "FFFFFF", count_text: "D21010", highlight: "E11414", highlight_alpha: "0.73", thin_line: false },
+    Theme { name: "White & Black", titlebox: "FFFFFF", panel: "000000", panel_alpha: "0.65", title_text: "000000", text: "FFFFFF", text_highlight: "000000", count_text: "000000", highlight: "FFFFFF", highlight_alpha: "0.78", thin_line: false },
+    Theme { name: "White & Yellow", titlebox: "FFFFFF", panel: "000000", panel_alpha: "0.57", title_text: "D2AF00", text: "FFFF64", text_highlight: "000000", count_text: "B49600", highlight: "FFFF64", highlight_alpha: "0.73", thin_line: false },
+    Theme { name: "Halloween", titlebox: "16A112", panel: "603E94", panel_alpha: "0.73", title_text: "FF3300", text: "FFFFFF", text_highlight: "000000", count_text: "FF3300", highlight: "FF5C18", highlight_alpha: "0.76", thin_line: false },
+    Theme { name: "Elegant Purple", titlebox: "6600CC", panel: "0A0A0A", panel_alpha: "0.92", title_text: "FFFFFF", text: "FFFFFF", text_highlight: "000000", count_text: "FFFFFF", highlight: "FFFFFF", highlight_alpha: "0.83", thin_line: true },
+];
+
+/// The look keys only a theme sets (on top of [`STYLE_FIELDS`]).
+const THEME_KEYS: [&str; 5] = ["title_text", "text_highlight", "count_text", "highlight_alpha", "thin_line"];
+
+/// Puts theme `t` in the store as the menu's look.
+fn apply_theme(g: &Game<'_>, t: &Theme) -> Result<()> {
+    let s = g.store();
+    s.set("style.accent", t.titlebox)?;
+    s.set("style.panel", t.panel)?;
+    s.set("style.panel_alpha", t.panel_alpha)?;
+    s.set("style.text", t.text)?;
+    s.set("style.highlight", t.highlight)?;
+    s.set("style.title_text", t.title_text)?;
+    s.set("style.text_highlight", t.text_highlight)?;
+    s.set("style.count_text", t.count_text)?;
+    s.set("style.highlight_alpha", t.highlight_alpha)?;
+    s.set("style.thin_line", if t.thin_line { "1" } else { "0" })?;
+    s.set("style.theme", t.name)?;
+    Ok(())
+}
 
 /// The value of a look setting: saved, or its default.
 fn style_value(g: &Game<'_>, f: &StyleField) -> String {
@@ -640,49 +833,57 @@ fn style_spec(g: &Game<'_>) -> String {
         h => h,
     };
     let mut spec = alloc::format!(
-        "name=VITrainer\naccent={accent}\naccent_dark={}\ntext={text}\ntext_dim={}\nhighlight={highlight}\ntext_highlight=0C0C0C",
+        "name=VITrainer 1.0\naccent={accent}\naccent_dark={}\ntext={text}\ntext_dim={}\nhighlight={highlight}\ntext_highlight=0C0C0C",
         shade(&accent, 55),
         shade(&text, 63),
     );
     for i in 3..STYLE_FIELDS.len() {
         spec.push_str(&alloc::format!("\n{}={}", STYLE_FIELDS[i].key, v(i)));
     }
+    // A theme's own colours (the title text, the highlighted text, the counter...).
+    for k in THEME_KEYS {
+        if let Some(val) = g.store().get(&alloc::format!("style.{k}")) {
+            spec.push_str(&alloc::format!("\n{k}={val}"));
+        }
+    }
     spec
 }
 /// Whether noclip is on (for the unload hook, which can't reach the menu's state).
 static NOCLIP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-const WORLD_TELEPORT: usize = 0;
-/// World rows 1..=4: these times of day.
-const TIMES: [(&str, u32); 4] = [("Morning", 8), ("Noon", 12), ("Evening", 19), ("Night", 0)];
-const WORLD_FREEZE: usize = 5;
-const WORLD_WEATHER: usize = 6;
-const WORLD_SLOW: usize = 7;
-const WORLD_CLEAR: usize = 8;
-const WORLD_SKIP_MISSION: usize = 9;
-const WORLD_SKIP_CHECKPOINT: usize = 10;
-const WORLD_SKIP_CUTSCENE: usize = 11;
-const WORLD_NO_NPCS: usize = 12;
-/// The slow-motion scale.
-const SLOW: f32 = 0.3;
+// The World page's rows (after the extras module's rows go in). The waypoint teleport is in
+// Teleport, the time of day and game speed in Time, weather & physics.
+const WORLD_WEATHER: usize = 0;
+// Row 1: Time, weather & physics (extras).
+const WORLD_FREEZE: usize = 2;
+const WORLD_CLEAR: usize = 3;
+const WORLD_NO_NPCS: usize = 4;
+// Row 5: Chaos (extras).
+const WORLD_SKIP_CUTSCENE: usize = 6;
+const WORLD_SKIP_MISSION: usize = 7;
+const WORLD_SKIP_CHECKPOINT: usize = 8;
 /// The radius "Clear area" clears, in metres.
 const CLEAR_RADIUS: f32 = 60.0;
 /// "No NPCs" clears this far: everything the game has loaded around the player.
 const NO_NPCS_RADIUS: f32 = 500.0;
 /// Rounds given with a weapon from the menu.
 const MENU_AMMO: u32 = 250;
-const MAIN_SPAWN: usize = 0;
-const MAIN_PLAYER: usize = 1;
-const MAIN_VEHICLE: usize = 2;
+const MAIN_PLAYER: usize = 0;
+const MAIN_VEHICLE: usize = 1;
+// Vehicle page rows, most used first (rows 6-8 and 14-15 are the extras module's: tools, lights
+// & paint, doors; autopilot, stunts).
+/// Vehicle > Spawn vehicle (the spawner's categories).
+const VEHICLE_SPAWN: usize = 1;
 const VEHICLE_REPAIR: usize = 0;
-const VEHICLE_FLIP: usize = 1;
-const VEHICLE_BOOST: usize = 2;
+const VEHICLE_FLIP: usize = 2;
 const VEHICLE_INVINCIBLE: usize = 3;
 const VEHICLE_NO_COSMETIC: usize = 4;
-const VEHICLE_ENGINE: usize = 5;
-const VEHICLE_POWER: usize = 6;
-const VEHICLE_CUSTOM: usize = 7;
-const VEHICLE_SAVED: usize = 8;
-const VEHICLE_SNAPSHOT: usize = 9;
+const VEHICLE_CUSTOM: usize = 5;
+const VEHICLE_BOOST: usize = 9;
+const VEHICLE_ENGINE: usize = 10;
+const VEHICLE_POWER: usize = 11;
+const VEHICLE_TRACKER: usize = 12;
+const VEHICLE_CLONE_KEY: usize = 13;
+const VEHICLE_SNAPSHOT: usize = 16;
 /// Camera: Drift mode and its settings.
 const CAMERA: u32 = 28;
 const CAMERA_DRIFT: usize = 0;
@@ -752,20 +953,22 @@ const SAVED_CHAR_PICK: u32 = 25;
 const POWER_PERCENT: f32 = 50.0;
 /// The speed "Boost" sends the vehicle forward at, in m/s (about 180 km/h).
 const BOOST_SPEED: f32 = 50.0;
-const PLAYER_HEAL: usize = 0;
-const PLAYER_INVINCIBLE: usize = 1;
-const PLAYER_AMMO: usize = 2;
-const PLAYER_STAMINA: usize = 3;
-const PLAYER_RUN: usize = 4;
-const PLAYER_BULLET: usize = 5;
-const PLAYER_FIRE: usize = 6;
-const PLAYER_EXPLOSION: usize = 7;
-const PLAYER_FALL: usize = 8;
-const PLAYER_RAGDOLL: usize = 9;
-const PLAYER_CHARACTER: usize = 10;
-const PLAYER_RELATIONSHIP: usize = 11;
-const PLAYER_CRIMINAL: usize = 12;
-const PLAYER_NOCLIP: usize = 13;
+// Player page rows, most used first (rows 10-12 are the extras module's: abilities, animations,
+// inventory items).
+const PLAYER_INVINCIBLE: usize = 0;
+const PLAYER_HEAL: usize = 1;
+const PLAYER_CHARACTER: usize = 3;
+const PLAYER_AMMO: usize = 4;
+const PLAYER_STAMINA: usize = 5;
+const PLAYER_RUN: usize = 6;
+const PLAYER_NOCLIP: usize = 7;
+const PLAYER_BULLET: usize = 12;
+const PLAYER_FIRE: usize = 13;
+const PLAYER_EXPLOSION: usize = 14;
+const PLAYER_FALL: usize = 15;
+const PLAYER_RAGDOLL: usize = 16;
+const PLAYER_RELATIONSHIP: usize = 18;
+const PLAYER_CRIMINAL: usize = 19;
 /// Noclip speeds, m/s: normal and while sprint is held.
 const NOCLIP_SPEED: f32 = 10.0;
 const NOCLIP_FAST: f32 = 40.0;
@@ -781,15 +984,36 @@ const WARDROBE_LIST: u32 = 15;
 const PEOPLE: u32 = 16;
 const PEOPLE_SEEN: u32 = 17;
 const PEOPLE_ALL: u32 = 18;
-const PLAYER_CLOTHES: usize = 15;
-const PLAYER_UNSTUCK: usize = 16;
-const PLAYER_WANTED: usize = 17;
-const PLAYER_NEVER_WANTED: usize = 18;
+const PLAYER_UNSTUCK: usize = 17;
+const PLAYER_WANTED: usize = 2;
 /// How long "No stars" keeps the police from adding stars again.
 const NO_STARS_GRACE_MS: u64 = 60_000;
 const WANTED: u32 = 19;
 /// Whether "never wanted" (F8) is on; the Wanted level page switches it off to raise the level.
 static NEVER_WANTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The Player page's Wanted level row detail: "never wanted", or the stars you have.
+fn wanted_detail(g: &Game<'_>) -> String {
+    if NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed) {
+        return String::from("never wanted");
+    }
+    match g.player().and_then(|me| me.wanted_level()) {
+        Ok(0) | Err(_) => String::new(),
+        Ok(n) => alloc::format!("{n} star{}", if n == 1 { "" } else { "s" }),
+    }
+}
+
+/// Updates the Wanted level row on the Player page under the Wanted level page.
+fn show_wanted_on_player_page(g: &Game<'_>, menu: &mut Menu) {
+    let detail = wanted_detail(g);
+    if let Some(p) = menu.open_page_mut(PLAYER) {
+        if let Some(r) = p.rows.get(PLAYER_WANTED) {
+            let mut rows = p.rows.clone();
+            rows[PLAYER_WANTED] = r.clone().detail(detail);
+            p.set_rows(rows);
+        }
+    }
+}
 /// "No cosmetic damage": the vehicle you're in keeps looking new.
 static NO_COSMETIC: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 /// How often "No cosmetic damage" looks for new damage.
@@ -814,32 +1038,39 @@ struct DriftField {
 }
 
 /// The Drift mode settings, in menu order (the indexes are the `DRIFT_*` constants).
-const DRIFT_FIELDS: [DriftField; 14] = [
+const DRIFT_FIELDS: [DriftField; 17] = [
     DriftField {
         key: "mode",
         label: "Camera position",
-        description: "Follow your path: swings to where you're going (the drift camera). Locked to the rear: stays fixed behind the car, turning with it; the game moves it every frame.",
-        options: &[("Follow your path", 0.0), ("Locked to the rear", 1.0)],
+        description: "Locked, swings with slides: stays behind the car and turns with it, level with the horizon, easing a little to the side in a slide so the car shows its angle and front tires. Locked to the rear: fixed straight behind, tilting with the body. Free: turns to your path on its own, not with the car.",
+        options: &[("Locked, swings with slides", 0.0), ("Locked to the rear", 1.0), ("Free, follows your path", 2.0)],
         default: 0.0,
+    },
+    DriftField {
+        key: "swing_amount",
+        label: "Swing amount",
+        description: "Locked, swings with slides: how much of the slide's angle the camera turns. Less shows more of the car's side and front tires.",
+        options: &[("10%", 0.10), ("25%", 0.25), ("40%", 0.40), ("50%", 0.50), ("75%", 0.75), ("100%", 1.0)],
+        default: 0.5,
     },
     DriftField {
         key: "angle",
         label: "Max swing angle",
-        description: "How far the camera may swing away from the nose to follow your path. Wider shows more of a big slide. (Follow your path only)",
+        description: "How far the camera may swing away from the nose to follow your path. Wider shows more of a big slide. (not with Locked to the rear)",
         options: &[("45\u{b0}", 45.0), ("60\u{b0}", 60.0), ("75\u{b0}", 75.0), ("90\u{b0}", 90.0), ("110\u{b0}", 110.0), ("135\u{b0}", 135.0), ("160\u{b0}", 160.0)],
-        default: 110.0,
+        default: 90.0,
     },
     DriftField {
         key: "feel",
         label: "Swing feel",
-        description: "How eagerly it swings to your path: calm smooths out quick flicks, aggressive snaps right onto them. (Follow your path only)",
+        description: "How eagerly it swings to your path: calm smooths out quick flicks, aggressive snaps right onto them. (not with Locked to the rear)",
         options: &[("Very calm", 1.5), ("Calm", 2.2), ("Normal", 3.0), ("Quick", 4.5), ("Aggressive", 6.5), ("Very aggressive", 10.0)],
         default: 4.5,
     },
     DriftField {
         key: "swing_speed",
         label: "Max swing speed",
-        description: "The fastest it ever turns, so a spin or a crash can't whip it round. (Follow your path only)",
+        description: "The fastest it ever turns, so a spin or a crash can't whip it round. (not with Locked to the rear)",
         options: &[("60\u{b0}/s", 60.0), ("90\u{b0}/s", 90.0), ("120\u{b0}/s", 120.0), ("180\u{b0}/s", 180.0), ("270\u{b0}/s", 270.0), ("No limit", 2000.0)],
         default: 180.0,
     },
@@ -862,7 +1093,7 @@ const DRIFT_FIELDS: [DriftField; 14] = [
         label: "Look ahead",
         description: "How far down your path it aims: further shows more road, nearer keeps the vehicle centred.",
         options: &[("Near", 2.5), ("Normal", 5.0), ("Far", 8.0), ("Very far", 12.0)],
-        default: 5.0,
+        default: 2.5,
     },
     DriftField {
         key: "look_height",
@@ -879,14 +1110,14 @@ const DRIFT_FIELDS: [DriftField; 14] = [
             ("Game's", 0.0), ("40", 40.0), ("45", 45.0), ("50", 50.0), ("55", 55.0), ("60", 60.0), ("65", 65.0),
             ("70", 70.0), ("75", 75.0), ("80", 80.0), ("90", 90.0), ("100", 100.0),
         ],
-        default: 0.0,
+        default: 40.0,
     },
     DriftField {
         key: "fov_speed",
         label: "Widen with speed",
         description: "Widens the view the faster you go (up to 20\u{b0} more), for a sense of speed.",
         options: &[("Off", 0.0), ("Light", 0.15), ("Medium", 0.3), ("Strong", 0.5)],
-        default: 0.0,
+        default: 0.15,
     },
     DriftField {
         key: "fov_slide",
@@ -898,14 +1129,28 @@ const DRIFT_FIELDS: [DriftField; 14] = [
     DriftField {
         key: "pull_back",
         label: "Pull back with speed",
-        description: "Rides further back the faster you go (up to 5 m more), for a sense of speed.",
+        description: "On the gas (RT / W), rides further back the faster you go (up to 5 m more); off the gas it pushes back in.",
         options: &[("Off", 0.0), ("Light", 0.03), ("Medium", 0.06), ("Strong", 0.1)],
-        default: 0.0,
+        default: 0.06,
+    },
+    DriftField {
+        key: "pull_out",
+        label: "Pull back speed",
+        description: "How quickly it pulls back while you're on the gas.",
+        options: &[("Slow", 0.8), ("Normal", 1.5), ("Quick", 3.0), ("Fast", 5.0)],
+        default: 3.0,
+    },
+    DriftField {
+        key: "push_in",
+        label: "Push forward speed",
+        description: "How quickly it pushes back in towards the car when you come off the gas.",
+        options: &[("Very slow", 0.3), ("Slow", 0.6), ("Normal", 1.2), ("Quick", 2.5), ("Fast", 4.5), ("Instant", 15.0)],
+        default: 1.2,
     },
     DriftField {
         key: "min_speed",
         label: "Swing above",
-        description: "Below this speed it stays behind the nose (a near-stopped car has no clear path). (Follow your path only)",
+        description: "Below this speed it stays behind the nose (a near-stopped car has no clear path). (not with Locked to the rear)",
         options: &[("5 km/h", 1.4), ("11 km/h", 3.0), ("20 km/h", 5.5), ("30 km/h", 8.3), ("50 km/h", 13.9)],
         default: 3.0,
     },
@@ -914,23 +1159,28 @@ const DRIFT_FIELDS: [DriftField; 14] = [
         label: "Blend in and out",
         description: "How long it takes to blend from and back to the game's camera.",
         options: &[("Instant", 0.0), ("Quick (0.25 s)", 250.0), ("Normal (0.5 s)", 500.0), ("Slow (1 s)", 1000.0)],
-        default: 500.0,
+        default: 1000.0,
     },
 ];
 const DRIFT_LOCKED: usize = 0;
-const DRIFT_ANGLE: usize = 1;
-const DRIFT_FEEL: usize = 2;
-const DRIFT_SWING_SPEED: usize = 3;
-const DRIFT_DISTANCE: usize = 4;
-const DRIFT_HEIGHT: usize = 5;
-const DRIFT_AHEAD: usize = 6;
-const DRIFT_LOOK_HEIGHT: usize = 7;
-const DRIFT_FOV: usize = 8;
-const DRIFT_FOV_SPEED: usize = 9;
-const DRIFT_FOV_SLIDE: usize = 10;
-const DRIFT_PULL_BACK: usize = 11;
-const DRIFT_MIN_SPEED: usize = 12;
-const DRIFT_BLEND: usize = 13;
+const DRIFT_SWING_AMOUNT: usize = 1;
+const DRIFT_ANGLE: usize = 2;
+const DRIFT_FEEL: usize = 3;
+const DRIFT_SWING_SPEED: usize = 4;
+const DRIFT_DISTANCE: usize = 5;
+const DRIFT_HEIGHT: usize = 6;
+const DRIFT_AHEAD: usize = 7;
+const DRIFT_LOOK_HEIGHT: usize = 8;
+const DRIFT_FOV: usize = 9;
+const DRIFT_FOV_SPEED: usize = 10;
+const DRIFT_FOV_SLIDE: usize = 11;
+const DRIFT_PULL_BACK: usize = 12;
+const DRIFT_PULL_OUT: usize = 13;
+const DRIFT_PUSH_IN: usize = 14;
+const DRIFT_MIN_SPEED: usize = 15;
+const DRIFT_BLEND: usize = 16;
+/// How far the gas (RT / W, 0 to 1) must be pressed to count as on the gas.
+const DRIFT_ON_GAS: f32 = 0.15;
 /// The most "Widen with speed" adds (degrees).
 const DRIFT_MAX_FOV_SPEED: f32 = 20.0;
 /// How quickly the field of view follows speed and slides (per second).
@@ -943,9 +1193,11 @@ const DRIFT_RECOVER_MS: u64 = 0;
 /// How long the game may report no vehicle under you before the drift camera hands the view back
 /// (ms): it does for a moment now and then while you drive, and only getting out should end it.
 const DRIFT_OUT_MS: u64 = 1500;
+/// Locked, swings with slides: how quickly the camera levels out a lean (per second).
+const DRIFT_LEVEL_FOLLOW: f32 = 2.5;
 
 /// The current Drift mode settings (f32 bits), loaded from the store at start.
-static DRIFT_VALUES: [core::sync::atomic::AtomicU32; 14] = [const { core::sync::atomic::AtomicU32::new(0) }; 14];
+static DRIFT_VALUES: [core::sync::atomic::AtomicU32; 17] = [const { core::sync::atomic::AtomicU32::new(0) }; 17];
 
 fn drift(i: usize) -> f32 {
     f32::from_bits(DRIFT_VALUES[i].load(core::sync::atomic::Ordering::Relaxed))
@@ -1010,12 +1262,35 @@ fn watch_drift_camera(g: &Game<'_>) {
     // The camera was lost while it should show: the next one cuts straight in, at the same aim.
     let mut replace: Option<(usize, bool)> = None;
     let mut logged_kept: usize = 0;
+    // How far it has pulled back with speed (m).
+    let mut pulled: f32 = 0.0;
+    // Locked, swings with slides: the camera's angle off the nose (radians, counter-clockwise).
+    let mut swing: f32 = 0.0;
+    // Locked, swings with slides: which way is up for the camera, in the vehicle's own axes, eased
+    // towards the world's up so slow leans (hills, a held slide) are levelled out while quick
+    // bumps ride with the body, the way Locked to the rear does.
+    let mut level_up = zrox::Vec3::new(0.0, 0.0, 1.0);
     g.every(0, move |g| {
         // Errors (a vehicle gone mid-frame, no free camera) skip a frame; the watch goes on.
         let r: Result<()> = (|| {
             let now = g.now_ms();
             let dt = if last_ms == 0 { 0.0 } else { ((now - last_ms) as f32 / 1000.0).min(0.25) };
             last_ms = now;
+            // The free camera has the view while it is on: the drift camera waits (taking the view
+            // back every frame left the free camera unable to move), and comes back after.
+            if extras::free_camera_on() {
+                // Its camera goes entirely (left in place, it kept the view); a new one comes
+                // when the free camera is switched off.
+                if let Some((c, _, _)) = cam.take() {
+                    zrox::Camera::stop_gliding();
+                    c.destroy();
+                    DRIFT_CAM_ID.store(-1, core::sync::atomic::Ordering::Relaxed);
+                    zrox::log!("drift mode: the free camera has the view");
+                }
+                aim = None;
+                last_ms = 0;
+                return Ok(());
+            }
             // Only two things end it: switching Drift mode off, or getting out of the vehicle.
             let on = DRIFT_MODE.load(core::sync::atomic::Ordering::Relaxed);
             let me = g.player().ok();
@@ -1029,8 +1304,10 @@ fn watch_drift_camera(g: &Game<'_>) {
                 }
                 out_ms = 0;
                 if let Some((c, _, _)) = cam.take() {
+                    zrox::Camera::stop_gliding();
                     let _ = g.keep_cameras_on_screen(false);
                     let _ = g.stop_rendering_cameras(drift(DRIFT_BLEND) as u32);
+                    zrox::Camera::stop_gliding();
                     c.destroy();
                     DRIFT_CAM_ID.store(-1, core::sync::atomic::Ordering::Relaxed);
                 }
@@ -1039,7 +1316,7 @@ fn watch_drift_camera(g: &Game<'_>) {
             };
             out_ms = 0;
             let e = v.entity();
-            let [_, fwd, _] = e.basis()?;
+            let [right, fwd, up] = e.basis()?;
             let Some(nose) = flat_unit(fwd) else { return Ok(()) };
             let vel = e.velocity().unwrap_or_default();
             let speed = libm::sqrtf(vel.x * vel.x + vel.y * vel.y);
@@ -1052,7 +1329,11 @@ fn watch_drift_camera(g: &Game<'_>) {
                 }
                 _ => 0.0,
             };
-            let locked = drift(DRIFT_LOCKED) > 0.5;
+            // 0: locked, swings with slides; 1: locked to the rear; 2: free (world axes).
+            let mode = libm::roundf(drift(DRIFT_LOCKED)) as i32;
+            // Locked modes ride in the vehicle's own axes (the game carries the camera round with
+            // the body every frame); free rides in the world's.
+            let locked = mode != 2;
             // A new vehicle, or a switch between following and locked, sets the camera up afresh.
             let new_vehicle = cam.as_ref().map(|(_, a, l)| (*a, *l)) != Some((e.address(), locked));
             // A replacement for a lost camera on the same vehicle keeps the aim and cuts in.
@@ -1078,23 +1359,82 @@ fn watch_drift_camera(g: &Game<'_>) {
             };
             aim = Some(dir);
             let lift = zrox::Vec3::new(0.0, 0.0, 1.0);
-            let back = drift(DRIFT_DISTANCE) + (speed * drift(DRIFT_PULL_BACK)).min(DRIFT_MAX_PULL_BACK);
+            // Pull back with speed: on the gas it eases out to the speed's distance, off the gas it
+            // eases back in.
+            let on_gas = zrox::controls::value(g, zrox::controls::VEH_ACCELERATE) > DRIFT_ON_GAS;
+            let (goal, pull_rate) = if on_gas {
+                ((speed * drift(DRIFT_PULL_BACK)).min(DRIFT_MAX_PULL_BACK), drift(DRIFT_PULL_OUT))
+            } else {
+                (0.0, drift(DRIFT_PUSH_IN))
+            };
+            if new_vehicle && !replacing {
+                pulled = 0.0;
+            }
+            // Coming off the gas never pulls it further out, and on the gas a drop in speed
+            // doesn't push it in (only letting go does).
+            let goal = if on_gas { goal.max(pulled) } else { goal };
+            pulled += (goal - pulled) * (1.0 - libm::expf(-pull_rate * dt));
+            let back = drift(DRIFT_DISTANCE) + pulled;
+            // Locked, swings with slides: the camera's angle off the nose, eased towards a share
+            // ("Swing amount") of the slide's angle (`target`).
+            if mode == 0 {
+                let want_swing = target * drift(DRIFT_SWING_AMOUNT);
+                if new_vehicle && !replacing {
+                    swing = want_swing;
+                } else {
+                    let k = 1.0 - libm::expf(-drift(DRIFT_FEEL) * dt);
+                    let limit = drift(DRIFT_SWING_SPEED).to_radians() * dt;
+                    swing += ((want_swing - swing) * k).clamp(-limit, limit);
+                }
+                swing = swing.clamp(-max_angle, max_angle);
+            } else {
+                swing = 0.0;
+            }
             let cam_off = dir * -back + lift * drift(DRIFT_HEIGHT);
             let look_off = dir * drift(DRIFT_AHEAD) + lift * drift(DRIFT_LOOK_HEIGHT);
-            // Locked to the rear: the same offsets in the vehicle's own axes (x right, y forward, z
-            // up), so the game carries the camera round with the body every frame.
-            let local_cam = zrox::Vec3::new(0.0, -back, drift(DRIFT_HEIGHT));
-            let local_look = zrox::Vec3::new(0.0, drift(DRIFT_AHEAD), drift(DRIFT_LOOK_HEIGHT));
+            // Locked: the offsets in the vehicle's own axes (x right, y forward, z up), so the game
+            // turns the camera with the body every frame.
+            let (local_cam, local_look) = if mode == 0 {
+                // Swinging: the offsets turned by the swing, in the body's axes tipped towards a
+                // smoothed "up". The game carries the camera with the body every frame and the
+                // trainer only updates about 24 times a second, so levelling every bump at that
+                // rate made the picture hiccup: only the slow lean is levelled now.
+                let world_up = zrox::Vec3::new(right.z, fwd.z, up.z);
+                if new_vehicle && !replacing {
+                    level_up = world_up;
+                } else {
+                    let k = 1.0 - libm::expf(-DRIFT_LEVEL_FOLLOW * dt);
+                    level_up = level_up + (world_up - level_up) * k;
+                }
+                let n = level_up.length().max(1e-3);
+                let up_l = level_up * (1.0 / n);
+                let f0 = zrox::Vec3::new(0.0, 1.0, 0.0) - up_l * up_l.y;
+                let fwd_l = f0 * (1.0 / f0.length().max(1e-3));
+                let right_l = zrox::Vec3::new(
+                    fwd_l.y * up_l.z - fwd_l.z * up_l.y,
+                    fwd_l.z * up_l.x - fwd_l.x * up_l.z,
+                    fwd_l.x * up_l.y - fwd_l.y * up_l.x,
+                );
+                // Counter-clockwise (to the left) for a positive swing.
+                let sdir = fwd_l * libm::cosf(swing) - right_l * libm::sinf(swing);
+                (
+                    sdir * -back + up_l * drift(DRIFT_HEIGHT),
+                    sdir * drift(DRIFT_AHEAD) + up_l * drift(DRIFT_LOOK_HEIGHT),
+                )
+            } else {
+                (zrox::Vec3::new(0.0, -back, drift(DRIFT_HEIGHT)), zrox::Vec3::new(0.0, drift(DRIFT_AHEAD), drift(DRIFT_LOOK_HEIGHT)))
+            };
             // In slides the view widens by how far the path is off the nose.
             let path_angle = if speed > drift(DRIFT_MIN_SPEED) { target.abs() } else { 0.0 };
             // Field of view: the chosen (or the game's), widened with speed and with the slide.
-            let slide_angle = if locked { path_angle } else { angle_between(nose, dir).abs() };
+            let slide_angle = if mode == 2 { angle_between(nose, dir).abs() } else { path_angle };
             let slide = (slide_angle / max_angle.max(0.01)).min(1.0);
             let fov_for = |base: f32| {
                 (base + (speed * drift(DRIFT_FOV_SPEED)).min(DRIFT_MAX_FOV_SPEED) + slide * drift(DRIFT_FOV_SLIDE)).clamp(20.0, 120.0)
             };
             if new_vehicle {
                 if let Some((c, _, _)) = cam.take() {
+                    zrox::Camera::stop_gliding();
                     c.destroy();
                 }
                 let at = e.position()?;
@@ -1122,6 +1462,7 @@ fn watch_drift_camera(g: &Game<'_>) {
                 }
                 let blend = if replacing { 0 } else { drift(DRIFT_BLEND) as u32 };
                 if let Err(err) = g.render_cameras(&c, blend) {
+                    zrox::Camera::stop_gliding();
                     c.destroy();
                     return Err(err);
                 }
@@ -1140,7 +1481,12 @@ fn watch_drift_camera(g: &Game<'_>) {
                 // Glide the offsets (no camera cut: the picture stays smooth); if the camera lost its
                 // ride, set it up again.
                 let (ride, look) = if locked { (local_cam, local_look) } else { (cam_off, look_off) };
-                if c.glide_offsets(ride, look).is_err() {
+                // Eased frame by frame by the camera hook: the trainer re-aims about 20 times a
+                // second but the game draws more frames than that, and offsets set only at each
+                // re-aim moved the camera in steps (worst in the swinging mode, where they change
+                // all the time).
+                if c.glide_offsets_smooth(ride, look).is_err() {
+                    zrox::Camera::stop_gliding();
                     if locked {
                         c.attach_to(&e, local_cam)?;
                         c.point_at(&e, local_look)?;
@@ -1260,7 +1606,7 @@ const CATEGORY_MODEL: usize = CATEGORIES.len() + 3;
 const MODEL_ITEMS_MAX: usize = 400;
 /// The most items the wardrobe catalog keeps.
 const SEEN_MAX: usize = 4000;
-const PLAYER_MONEY: usize = 14;
+const PLAYER_MONEY: usize = 8;
 /// The amounts on the Money page, in row order (the game takes at most 10,000,000 at once).
 const CASH_AMOUNTS: [u32; 5] = [1_000, 10_000, 100_000, 1_000_000, 10_000_000];
 /// Unnamed worn parts known to be clothing (most people's clothes have no item name).
@@ -1342,6 +1688,16 @@ struct TrainerMenu {
     custom_slots: Vec<CustomSlot>,
     /// The slot whose parts are open.
     custom_open: usize,
+    /// Teleport, Peds & bodyguards, Weapon tools and the extra rows on the other pages.
+    extras: extras::Extras,
+    /// Each vehicle model's spawner category (worked out when the spawner first opens).
+    vehicle_cat: alloc::collections::BTreeMap<u64, usize>,
+    /// The spawner category open (`None`: all vehicles), and the categories on its page in order.
+    spawn_filter: Option<usize>,
+    spawn_cats: Vec<usize>,
+    /// The weapons the player can carry, and their categories in the Weapons page's order.
+    weapon_models: Vec<WeaponModel>,
+    weapon_groups: Vec<String>,
 }
 
 fn outfit_key(model: Model) -> String {
@@ -1560,6 +1916,9 @@ fn wardrobe_label(g: &Game<'_>, i: zrox::appearance::Item) -> (String, bool) {
     if let Some(name) = item_name(g, i.hash) {
         return (alloc::format!("{name}{style}"), true);
     }
+    if let Some(name) = menyoo_data::item_name(i.hash) {
+        return (alloc::format!("{name}{style}"), true);
+    }
     if let Some(&(_, name)) = KNOWN_CLOTHING.iter().find(|(h, _)| *h == i.hash) {
         return (alloc::format!("{name}{style}"), true);
     }
@@ -1634,7 +1993,7 @@ fn wear(g: &Game<'_>, item: zrox::appearance::Item, replace: Option<u32>) -> Res
 }
 
 /// An outfit list as saved (`hash:variant,...`), as a new outfit.
-fn outfit_from_list(g: &Game<'_>, list: &str) -> (Option<zrox::appearance::Outfit>, usize) {
+fn outfit_from_list(g: &Game<'_>, list: &str, fill: &[zrox::appearance::Item]) -> (Option<zrox::appearance::Outfit>, usize) {
     if list.is_empty() {
         return (None, 0);
     }
@@ -1642,6 +2001,7 @@ fn outfit_from_list(g: &Game<'_>, list: &str) -> (Option<zrox::appearance::Outfi
     // One piece the game won't take (a part of another model, say) must not cost the whole look:
     // skip it and keep the rest.
     let (mut added, mut skipped) = (0, Vec::new());
+    let mut covered: Vec<u32> = Vec::new();
     for part in list.split(',') {
         let Some((h, v)) = part.split_once(':') else { continue };
         let (Ok(hash), Ok(variant)) = (u32::from_str_radix(h, 16), v.parse()) else { continue };
@@ -1652,6 +2012,7 @@ fn outfit_from_list(g: &Game<'_>, list: &str) -> (Option<zrox::appearance::Outfi
         }
         if o.add(g, item).is_ok() {
             added += 1;
+            covered.push(g.item_wardrobe_info(hash).category);
         } else if o.items(g).iter().any(|i| *i == item) {
             // Already in (a saved list can repeat a piece): nothing lost.
         } else {
@@ -1669,6 +2030,24 @@ fn outfit_from_list(g: &Game<'_>, list: &str) -> (Option<zrox::appearance::Outfi
     }
     if !skipped.is_empty() {
         zrox::log!("outfit: {} piece(s) the game wouldn't take, skipped: {}", skipped.len(), skipped.join(","));
+        // Fill the gaps with the game's own look for the character (its head, face and body
+        // among them), slot by slot where no saved piece went on: never a missing head.
+        let mut filled = 0;
+        for &i in fill {
+            let cat = g.item_wardrobe_info(i.hash).category;
+            if cat != 0 && covered.contains(&cat) {
+                continue;
+            }
+            if o.items(g).iter().any(|x| x.hash == i.hash) {
+                continue;
+            }
+            if g.prepare_item(i).is_none() && o.add(g, i).is_ok() {
+                filled += 1;
+            }
+        }
+        if filled > 0 {
+            zrox::log!("outfit: {filled} piece(s) of the game's own look fill the gaps");
+        }
     }
     if added == 0 {
         o.release(g);
@@ -1706,7 +2085,9 @@ fn character_page(g: &Game<'_>) -> Page {
     rows.push(Row::action("Save my current look").description("Saves the character you are now, with exactly what you wear: play as it again anywhere."));
     let count = g.store().get("people").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
     rows.push(Row::submenu("Saved characters").detail(alloc::format!("{count}")).description("Play as a saved character, or delete one."));
-    Page::new(CHARACTER, "Character", rows)
+    rows.push(Row::submenu("Ready-made outfits").description("The game's own 353 complete outfits, by name: one pick dresses your character head to toe."));
+    rows.push(Row::submenu("Tattoo studio").description("All 1,458 named tattoos, by body area."));
+    Page::new(CHARACTER, "Character & clothes", rows)
 }
 
 /// The name of saved character `n` (from 1).
@@ -1724,6 +2105,7 @@ fn person_name(model: Model) -> Option<String> {
         .find(|(_, m)| *m == model)
         .map(|(n, _)| *n)
         .or_else(|| names::ped_name(model.hash()))
+        .or_else(|| menyoo_data::ped_name(model.hash()))
         .map(String::from)
 }
 
@@ -1812,30 +2194,64 @@ fn dress(g: &Game<'_>, name: &str, list: Option<String>, force: bool) -> Result<
 
 /// [`dress`], try `attempt` (from 0): tries again a moment later while pieces are missing.
 fn dress_try(g: &Game<'_>, name: &str, list: Option<String>, force: bool, attempt: u32) -> Result<()> {
+    dress_step(g, name, list, force, attempt, None, false)
+}
+
+/// How long the game gets to put its own look on a character before the saved look goes over it.
+const DRESS_OWN_LOOK_MS: u64 = 800;
+
+/// One try at dressing. `fill`: the game's own look for the character, taken on the first try,
+/// for the slots whose saved piece won't go on. `own_look_given`: the character had nothing on and
+/// was given the game's own look first.
+fn dress_step(
+    g: &Game<'_>,
+    name: &str,
+    list: Option<String>,
+    force: bool,
+    attempt: u32,
+    fill: Option<Vec<zrox::appearance::Item>>,
+    own_look_given: bool,
+) -> Result<()> {
     let name: String = name.into();
     let me = g.player()?;
-    let own = match zrox::appearance::Outfit::of(g, &*me) {
+    let worn: Vec<zrox::appearance::Item> = match zrox::appearance::Outfit::of(g, &*me) {
         Ok(o) => {
             let items = o.items(g);
             o.release(g);
-            items.len()
+            items
         }
-        Err(_) => 0,
+        Err(_) => Vec::new(),
     };
-    if attempt == 0 {
+    let own = worn.len();
+    if attempt == 0 && !own_look_given {
         zrox::log!("character {name}: wears {own} item(s) of its own");
     }
     if own > 0 && !force {
         return Ok(());
     }
+    // A story character put in on its own wears nothing, not even a head: let the game give it a
+    // whole look of its own first (that also loads its pieces), then put the saved look on top.
+    let fill = match fill {
+        Some(f) => f,
+        None if own == 0 && !own_look_given && list.is_some() => {
+            if me.random_look().is_ok() {
+                zrox::log!("character {name}: had nothing on; the game gives it one of its own looks first");
+                g.after(DRESS_OWN_LOOK_MS, move |g| dress_step(g, &name, list.clone(), force, attempt, None, true));
+                return Ok(());
+            }
+            Vec::new()
+        }
+        None => worn,
+    };
     let (outfit, missing) = match list.as_deref() {
-        Some(l) => outfit_from_list(g, l),
+        Some(l) => outfit_from_list(g, l, &fill),
         None => (None, 0),
     };
     let Some(outfit) = outfit else {
         if missing > 0 && attempt < DRESS_RETRIES {
             zrox::log!("character {name}: none of the {missing} piece(s) loaded yet; trying again");
-            g.after(DRESS_RETRY_MS, move |g| dress_try(g, &name, list.clone(), true, attempt + 1));
+            let fill = fill.clone();
+            g.after(DRESS_RETRY_MS, move |g| dress_step(g, &name, list.clone(), true, attempt + 1, Some(fill.clone()), true));
             return Ok(());
         }
         zrox::log!("character {name}: no usable outfit");
@@ -1844,6 +2260,7 @@ fn dress_try(g: &Game<'_>, name: &str, list: Option<String>, force: bool, attemp
     };
     let who = name.clone();
     let again = list.clone();
+    let fill_again = fill.clone();
     let r = outfit.apply(g, &*me, move |g, r| {
         let name = who;
         match &r {
@@ -1851,11 +2268,12 @@ fn dress_try(g: &Game<'_>, name: &str, list: Option<String>, force: bool, attemp
                 // Some pieces weren't in yet: put the whole look on again in a moment.
                 let list = again.clone();
                 let n = name.clone();
-                g.after(DRESS_RETRY_MS, move |g| dress_try(g, &n, list.clone(), true, attempt + 1));
+                let fill = fill_again.clone();
+                g.after(DRESS_RETRY_MS, move |g| dress_step(g, &n, list.clone(), true, attempt + 1, Some(fill.clone()), true));
             }
             Ok(()) if missing > 0 => {
-                zrox::log!("character {name}: dressed, {missing} piece(s) still refused after {} tries", attempt + 1);
-                say(g, &alloc::format!("{name}: {missing} piece(s) wouldn't go on"));
+                zrox::log!("character {name}: dressed, {missing} piece(s) still refused after {} tries (the game's own pieces fill those slots)", attempt + 1);
+                say(g, &alloc::format!("{name}: {missing} saved piece(s) wouldn't load, so the game's own fill in"));
             }
             Ok(()) => zrox::log!("character {name}: dressed in {name}'s outfit{}", if attempt > 0 { alloc::format!(" (every piece, try {})", attempt + 1) } else { String::new() }),
             Err(e) => {
@@ -1977,7 +2395,11 @@ fn say(g: &Game<'_>, msg: &str) {
 impl TrainerMenu {
     /// Fills the picker with the vehicles matching `query`.
     fn list(&mut self, query: &str) -> Vec<Row> {
-        let found = catalog::search(&self.vehicles, query);
+        let pool: Vec<VehicleModel> = match self.spawn_filter {
+            Some(c) => self.vehicles.iter().filter(|v| self.vehicle_cat.get(&v.model.hash()).copied().unwrap_or(CAT_OTHER) == c).cloned().collect(),
+            None => self.vehicles.clone(),
+        };
+        let found = catalog::search(&pool, query);
         self.listed = found.iter().map(|v| v.model).collect();
         found
             .into_iter()
@@ -2211,6 +2633,12 @@ impl TrainerMenu {
         Page::new(WANTED, "Wanted level", rows)
     }
 
+    /// The Graphics page.
+    fn graphics_page() -> Page {
+        // Its rows are all the extras' (screen filters, night and thermal vision, detail).
+        Page::new(GRAPHICS, "Graphics", alloc::vec![])
+    }
+
     /// The Camera page.
     fn camera_page() -> Page {
         Page::new(
@@ -2236,7 +2664,7 @@ impl TrainerMenu {
                 Row::submenu(f.label).detail(name).description(f.description)
             })
             .collect();
-        rows.push(Row::action("Reset to defaults").description("Puts every Drift mode setting back the way it was."));
+        rows.push(Row::action("Reset to defaults").description("Puts every Drift mode setting back to the defaults (your tuned set from 5 Dec)."));
         Page::new(DRIFT_SETTINGS, "Drift mode settings", rows)
     }
 
@@ -2273,6 +2701,11 @@ impl TrainerMenu {
         rows.push(Row::toggle("Run inside the game's scripts", g.run_in_scripts()).description(alloc::format!(
             "Runs the trainer from inside the game's own scripts, like a script hook, so every game command works. Turn off if something misbehaves. {now}"
         )));
+        rows.push(
+            Row::submenu("Theme")
+                .detail(g.store().get("style.theme").unwrap_or_default())
+                .description("Menyoo's 16 themes: Classic Cyan, GTA Neon, Coastal Sunset, Midnight Neon, Black & White, Halloween, Elegant Purple and more."),
+        );
         Page::new(SETTINGS, "Menu settings", rows)
     }
 
@@ -2306,35 +2739,33 @@ impl TrainerMenu {
         Ok(Page::new(
             PLAYER,
             "Player",
+            // In row order (the extras module puts its rows in at 10-12).
             alloc::vec![
+                Row::toggle("Invincible", me.is_invincible()?).description("You take no damage from anything. Also F9."),
                 Row::action("Heal").description("Full health; gets you up if you're down."),
-                Row::toggle("Invincible", me.is_invincible()?).description("You take no damage from anything."),
+                Row::submenu("Wanted level").detail(wanted_detail(g)).description("Never wanted, or set your wanted level from no stars to 6."),
+                Row::submenu("Character & clothes").description(if g.player_model_changed() {
+                    "Playing as someone else. Characters, clothes, ready-made outfits, tattoos, saved looks."
+                } else {
+                    "Play as Jason, Lucia, Mandy or anyone; clothes, ready-made outfits, tattoos, saved looks."
+                }),
                 Row::toggle("Infinite ammo", me.has_infinite_ammo()).description("No reloading, and ammo never runs out."),
                 Row::toggle("Infinite stamina", me.has_infinite_stamina()?).description("Sprint and swim without tiring."),
                 Row::toggle("Fast run", me.run_speed() > 1.0).description("Sprint half again as fast."),
-                Row::toggle("Bulletproof", me.is_proof(DamageType::BULLET)?).description("Guns don't hurt you."),
-                Row::toggle("Fireproof", me.is_proof(DamageType::FIRE)?).description("Fire doesn't hurt you."),
-                Row::toggle("Explosion-proof", me.is_proof(DamageType::EXPLOSION)?).description("Explosions don't hurt you."),
-                Row::toggle("No fall damage", me.is_proof(DamageType::FALL)?).description("Falls don't hurt you."),
-                Row::toggle("No ragdoll", !me.can_ragdoll()?).description("You stay on your feet when hit."),
-                Row::submenu("Character").description(if g.player_model_changed() { "Playing as someone else." } else { "Play as another character." }),
-                Row::submenu("Relationship status").description(rel_desc),
-                Row::submenu("Criminal status").description(crim_desc),
                 Row::toggle("Noclip", self.noclip_task.is_some())
                     .description("Fly through walls where the camera looks. Sprint: faster. Jump: up. Crouch: down."),
                 Row::submenu("Money").description(match me.cash() {
                     Ok(cash) => alloc::format!("Add cash to your wallet. You carry {}.", dollars(cash)),
                     Err(_) => String::from("Add cash to your wallet."),
                 }),
-                Row::submenu("Clothes").description("Shirts, pants, shoes, hats, glasses, masks and more."),
+                Row::toggle("Bulletproof", me.is_proof(DamageType::BULLET)?).description("Guns don't hurt you."),
+                Row::toggle("Fireproof", me.is_proof(DamageType::FIRE)?).description("Fire doesn't hurt you."),
+                Row::toggle("Explosion-proof", me.is_proof(DamageType::EXPLOSION)?).description("Explosions don't hurt you."),
+                Row::toggle("No fall damage", me.is_proof(DamageType::FALL)?).description("Falls don't hurt you."),
+                Row::toggle("No ragdoll", !me.can_ragdoll()?).description("You stay on your feet when hit."),
                 Row::action("Get unstuck").description("Can't walk or get into cars? Gives you back control of your character."),
-                Row::submenu("Wanted level").detail(match me.wanted_level() {
-                    Ok(0) => String::new(),
-                    Ok(n) => alloc::format!("{n} star{}", if n == 1 { "" } else { "s" }),
-                    Err(_) => String::new(),
-                }).description("Set your wanted level, from no stars to 6."),
-                Row::toggle("Never wanted", NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed))
-                    .description("The police ignore your crimes and you never get stars. Also F8."),
+                Row::submenu("Relationship status").description(rel_desc),
+                Row::submenu("Criminal status").description(crim_desc),
             ],
         ))
     }
@@ -2399,18 +2830,23 @@ impl TrainerMenu {
         Page::new(
             VEHICLE,
             "Vehicle",
+            // In row order (the extras module puts its rows in at 6-8, 14-15 and 17).
             alloc::vec![
                 Row::action("Repair & clean").description("Fixes the vehicle you're in."),
+                Row::submenu("Spawn vehicle").description("Your saved vehicles, and every vehicle by type: super, sports, muscle, SUVs, pickups, trucks, trailers, motorcycles, military, helicopters, planes, boats and more."),
                 Row::action("Flip upright").description("Puts it back on its wheels."),
-                Row::action("Boost").description("Shoots it forward."),
                 Row::toggle("Invincible vehicle", invincible).description("The vehicle you're in takes no damage."),
                 Row::toggle("No cosmetic damage", NO_COSMETIC.load(core::sync::atomic::Ordering::Relaxed))
                     .description("Crashes leave no dents, broken glass or hanging parts on the vehicle you're in, inside or out. Its health still drops."),
+                Row::submenu("Customization").description("Every part every mod shop offers for the vehicle you're in, by part. Works on any vehicle, stolen ones too."),
+                Row::action("Boost").description("Shoots it forward."),
                 Row::toggle("Engine", engine).description("Starts or stops the engine; a stopped engine stays off."),
                 Row::toggle("More power", power).description("Half again the top speed and pull."),
-                Row::submenu("Customization").description("Every part every mod shop offers for the vehicle you're in, by part. Works on any vehicle, stolen ones too."),
-                Row::submenu("Saved vehicles").description("Save the vehicle you're in, with its paint and parts, and spawn it again any time."),
-                Row::action("Snapshot this vehicle (debug)")
+                Row::action("Remove Tracker")
+                    .description("Takes the tracker off the vehicle you're in (or the one right next to you) and stops it pinging the police, so you can sell it at a chop shop or fence."),
+                Row::action("Clone Key")
+                    .description("Clones the key of the vehicle you're in (or the one right next to you): its doors unlock and it drives off for you, no hotwiring (it also gets repaired). Also gives you the key cloner and lockpick."),
+                Row::action("Debug: snapshot vehicle")
                     .description("Saves the vehicle's memory to a numbered file next to VITrainer.log, for finding where the game keeps things."),
             ],
         )
@@ -2623,23 +3059,19 @@ impl TrainerMenu {
     /// The world page, showing what is on now.
     fn world_page(&self, g: &Game<'_>) -> Page {
         let (h, m) = g.clock();
-        let mut rows = alloc::vec![Row::action("Teleport to waypoint").description("Takes you to the waypoint on your map.")];
-        for (name, hour) in TIMES {
-            rows.push(Row::action(name).detail(alloc::format!("{hour}:00")));
-        }
+        // In row order (the extras module puts its rows in at 1 and 5).
+        let mut rows = alloc::vec![Row::submenu("Weather").description("Sunny, rain, storms, fog and every other weather.")];
         rows.push(Row::toggle("Freeze time", g.is_clock_frozen()).description(alloc::format!("Now {h}:{m:02}.")));
-        rows.push(Row::submenu("Weather"));
-        rows.push(Row::toggle("Slow motion", g.slow_motion().is_some()));
         rows.push(Row::action("Clear area").description("Removes the traffic and people around you."));
+        rows.push(
+            Row::toggle("No NPCs", self.no_npcs)
+                .description("No traffic, no parked cars, and the people around you keep being removed."),
+        );
+        rows.push(Row::action("Skip cutscene").description("Skips the current cutscene."));
         rows.push(Row::action("Skip mission").description("Passes and skips the current story mission."));
         rows.push(
             Row::toggle("Skip checkpoint on fail", self.skip_checkpoint)
                 .description("Always show Skip Checkpoint (X) on the mission fail screen."),
-        );
-        rows.push(Row::action("Skip cutscene").description("Skips the current cutscene."));
-        rows.push(
-            Row::toggle("No NPCs", self.no_npcs)
-                .description("No traffic, no parked cars, and the people around you keep being removed."),
         );
         Page::new(WORLD, "World", rows)
     }
@@ -2653,13 +3085,15 @@ impl MenuHandler for TrainerMenu {
             MAIN,
             "VITrainer",
             alloc::vec![
-                Row::submenu("Spawn vehicle").description("Pick a vehicle to spawn next to you."),
-                Row::submenu("Player").description("Health, invincibility, ammo, stamina, speed, proofs, character, money."),
-                Row::submenu("Vehicle").description("Repair, flip, boost, invincibility."),
-                Row::submenu("Weapons").description("Pick a weapon to carry."),
-                Row::submenu("World").description("Waypoint teleport, time, weather, slow motion."),
-                Row::submenu("Camera").description("Drift mode: a chase camera that follows where your vehicle is going, and its settings."),
-                Row::submenu("Menu settings").description("Colors, opacity and size of this menu."),
+                Row::submenu("Player").description("Invincible, heal, wanted level, character and clothes, ammo, stamina, noclip, money, abilities."),
+                Row::submenu("Vehicle").description("Spawn any vehicle by type, repair, invincible, customization, saved vehicles, tools, neon and paint, tracker, key."),
+                Row::submenu("Weapons").description("Weapon tools, and every weapon by type: pistols, SMGs, rifles, shotguns, snipers, launchers, heavy, throwables, melee."),
+                extras::main_rows()[0].clone(),
+                Row::submenu("World").description("Weather, time, game speed, gravity, traffic, clearing, chaos and missions."),
+                extras::main_rows()[1].clone(),
+                Row::submenu("Camera").description("Drift mode, the free camera and camera views."),
+                Row::submenu("Graphics").description("Screen filters, night and thermal vision, detail distance."),
+                Row::submenu("Menu settings").description("Menu look, theme, colors, opacity and size."),
                 Row::action("Unload VITrainer")
                     .description("Switches everything off and stops the trainer. Run VITrainer.exe again to load a new version."),
             ],
@@ -2667,30 +3101,100 @@ impl MenuHandler for TrainerMenu {
     }
 
     fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> Result<()> {
+        if self.extras.event(g, menu, &event)? {
+            return Ok(());
+        }
+        let r = self.event_own(g, menu, event);
+        extras::decorate(menu.page_mut());
+        r
+    }
+}
+
+impl TrainerMenu {
+    fn event_own(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> Result<()> {
         let on_off = |on: bool| if on { "on" } else { "off" };
         match event {
-            Event::Selected { page: MAIN, row: MAIN_SPAWN } => {
+            Event::Selected { page: VEHICLE, row: VEHICLE_SPAWN } => {
                 if self.vehicles.is_empty() {
                     self.vehicles = vehicle_models(g);
                 }
+                if self.vehicle_cat.is_empty() {
+                    let classes: alloc::collections::BTreeMap<u64, u8> = g.vehicle_kinds().into_iter().map(|(m, _, class)| (m.hash(), class)).collect();
+                    for v in &self.vehicles {
+                        let class = classes.get(&v.model.hash()).copied().unwrap_or(255);
+                        let name = alloc::format!("{} {}", v.name, v.label());
+                        self.vehicle_cat.insert(v.model.hash(), spawn_category(class, &name));
+                    }
+                }
+                let mut counts = [0usize; SPAWN_CATEGORIES.len()];
+                for v in &self.vehicles {
+                    counts[self.vehicle_cat.get(&v.model.hash()).copied().unwrap_or(CAT_OTHER)] += 1;
+                }
+                self.spawn_cats = (0..SPAWN_CATEGORIES.len()).filter(|&c| counts[c] > 0).collect();
+                let mut rows = alloc::vec![
+                    Row::toggle("Delete previous vehicle", DELETE_PREVIOUS.load(core::sync::atomic::Ordering::Relaxed))
+                        .description("On: the vehicle you were in is removed when you spawn a new one. Off: it stays where it was."),
+                    Row::submenu("Saved vehicles").description("Save the vehicle you're in, with its paint and parts, and spawn it again any time."),
+                    Row::submenu("Search all vehicles")
+                        .detail(alloc::format!("{}", self.vehicles.len()))
+                        .description("Every vehicle, by name: type to search."),
+                ];
+                rows.extend(self.spawn_cats.iter().map(|&c| Row::submenu(SPAWN_CATEGORIES[c].0).detail(alloc::format!("{}", counts[c]))));
+                menu.push(Page::new(SPAWN_CATS, "Spawn vehicle", rows));
+            }
+            Event::Toggled { page: SPAWN_CATS, row: 0, on } => {
+                DELETE_PREVIOUS.store(on, core::sync::atomic::Ordering::Relaxed);
+                g.store().set("spawn_delete_previous", on)?;
+                say(g, &alloc::format!("Delete previous vehicle: {}", on_off(on)));
+            }
+            Event::Selected { page: SPAWN_CATS, row: 1 } => menu.push(Self::cars_page(g)),
+            Event::Selected { page: SPAWN_CATS, row } if row >= 2 => {
+                self.spawn_filter = if row == 2 { None } else { self.spawn_cats.get(row - 3).copied() };
+                let title = self.spawn_filter.map_or("All vehicles", |c| SPAWN_CATEGORIES[c].0);
                 let rows = self.list("");
-                menu.push(Page::new(SPAWN, "Spawn vehicle", rows).with_search());
+                menu.push(Page::new(SPAWN, title, rows).with_search());
             }
             Event::Selected { page: MAIN, row: MAIN_PLAYER } => menu.push(self.player_page(g)?),
             Event::Selected { page: MAIN, row: MAIN_VEHICLE } => menu.push(Self::vehicle_page(g)),
             Event::Selected { page: MAIN, row: MAIN_WEAPONS } => {
                 let me = g.player()?;
-                let available: Vec<WeaponModel> = g
+                self.weapon_models = g
                     .weapons()
                     .into_iter()
                     .filter(|w| me.can_take_weapon(w.weapon).unwrap_or(false) || me.has_weapon(w.weapon).unwrap_or(false))
                     .collect();
-                self.weapons = available.iter().map(|w| w.weapon).collect();
-                let rows = available.iter().map(|w| Row::action(w.label()).detail(w.group.clone())).collect();
+                // The categories that have weapons, most used first.
+                self.weapon_groups.clear();
+                for w in &self.weapon_models {
+                    let c = weapon_category(w);
+                    if !self.weapon_groups.contains(&c) {
+                        self.weapon_groups.push(c);
+                    }
+                }
+                self.weapon_groups.sort_by_key(|c| WEAPON_CATEGORY_ORDER.iter().position(|o| o == c).unwrap_or(WEAPON_CATEGORY_ORDER.len()));
+                let mut rows = alloc::vec![extras::weapon_tools_row()];
+                for c in &self.weapon_groups {
+                    let n = self.weapon_models.iter().filter(|w| weapon_category(w) == *c).count();
+                    rows.push(Row::submenu(c.clone()).detail(alloc::format!("{n}")));
+                }
+                rows.push(Row::submenu("All weapons").detail(alloc::format!("{}", self.weapon_models.len())));
                 menu.push(Page::new(WEAPONS, "Weapons", rows));
+            }
+            Event::Selected { page: WEAPONS, row } if row >= 1 => {
+                let group = self.weapon_groups.get(row - 1).cloned();
+                let list: Vec<WeaponModel> = self
+                    .weapon_models
+                    .iter()
+                    .filter(|w| group.as_ref().map_or(true, |c| weapon_category(w) == *c))
+                    .cloned()
+                    .collect();
+                self.weapons = list.iter().map(|w| w.weapon).collect();
+                let rows = list.iter().map(|w| Row::action(w.label()).detail(w.group.clone()).description("Gives you this weapon with ammo.")).collect();
+                menu.push(Page::new(WEAPON_LIST, group.unwrap_or_else(|| String::from("All weapons")), rows));
             }
             Event::Selected { page: MAIN, row: MAIN_WORLD } => menu.push(self.world_page(g)),
             Event::Selected { page: MAIN, row: MAIN_CAMERA } => menu.push(Self::camera_page()),
+            Event::Selected { page: MAIN, row: MAIN_GRAPHICS } => menu.push(Self::graphics_page()),
             Event::Selected { page: CAMERA, row: CAMERA_DRIFT_SETTINGS } => menu.push(Self::drift_settings_page()),
             Event::Selected { page: DRIFT_SETTINGS, row } if row == DRIFT_FIELDS.len() => {
                 for (i, f) in DRIFT_FIELDS.iter().enumerate() {
@@ -2723,22 +3227,9 @@ impl MenuHandler for TrainerMenu {
                 say(g, "VITrainer unloaded");
                 g.unload_mod();
             }
-            Event::Selected { page: WORLD, row: WORLD_TELEPORT } => {
-                g.player()?.teleport_to_waypoint()?;
-                say(g, "Teleporting to the waypoint");
-            }
-            Event::Selected { page: WORLD, row } if (1..=TIMES.len()).contains(&row) => {
-                let (name, hour) = TIMES[row - 1];
-                g.set_clock(hour, 0)?;
-                say(g, &alloc::format!("{name} ({hour}:00)"));
-            }
             Event::Toggled { page: WORLD, row: WORLD_FREEZE, on } => {
                 g.freeze_clock(on);
                 say(g, &alloc::format!("Freeze time: {}", on_off(on)));
-            }
-            Event::Toggled { page: WORLD, row: WORLD_SLOW, on } => {
-                g.set_slow_motion(on.then_some(SLOW))?;
-                say(g, &alloc::format!("Slow motion: {}", on_off(on)));
             }
             Event::Selected { page: WORLD, row: WORLD_CLEAR } => {
                 let (vehicles, people) = g.clear_area(CLEAR_RADIUS)?;
@@ -2820,14 +3311,13 @@ impl MenuHandler for TrainerMenu {
                     say(g, &alloc::format!("Weather: {name}"));
                 }
             }
-            Event::Selected { page: WEAPONS, row } => {
+            Event::Selected { page: WEAPON_LIST, row } => {
                 if let Some(&w) = self.weapons.get(row) {
                     g.player()?.give_weapon(w, MENU_AMMO)?;
                     let name = menu.page().and_then(|p| p.rows.get(row)).map(|r| r.label.clone()).unwrap_or_default();
                     say(g, &alloc::format!("{name}: {MENU_AMMO} rounds"));
                 }
             }
-            Event::Selected { page: VEHICLE, row: VEHICLE_SAVED } => menu.push(Self::cars_page(g)),
             Event::Selected { page: VEHICLE, row: VEHICLE_CUSTOM } => {
                 self.load_custom(g)?;
                 menu.push(self.custom_page(g));
@@ -2959,6 +3449,59 @@ impl MenuHandler for TrainerMenu {
                     }
                 }
             }
+            Event::Selected { page: VEHICLE, row: VEHICLE_CLONE_KEY } => {
+                let me = g.player()?;
+                let v = match me.vehicle()? {
+                    Some(v) => v,
+                    None => match g.closest_vehicle(14.0) {
+                        Ok(v) => v,
+                        Err(_) => {
+                            say(g, "Get in a vehicle (or stand next to one) first");
+                            return Ok(());
+                        }
+                    },
+                };
+                let changed = v.clone_key()?;
+                let tools = me.grant_key_cloner().unwrap_or(false);
+                // Changing the ignition under the game left the vehicle unable to drive until it
+                // was repaired: give it the same reset Repair does, and start the engine if you're in it.
+                let _ = v.repair();
+                let driving = me.vehicle().ok().flatten().map(|m| m.address()) == Some(v.address());
+                if driving {
+                    let _ = v.set_engine_on(true, true, false);
+                }
+                zrox::log!("clone key: vehicle changed: {changed}, key cloner given: {tools}, reset and engine on: {driving}");
+                say(g, if changed { "Key cloned: the vehicle is unlocked and starts for you" } else { "Key cloned (it was already unlocked and keyless)" });
+            }
+            Event::Selected { page: VEHICLE, row: VEHICLE_TRACKER } => {
+                let me = g.player()?;
+                let v = match me.vehicle()? {
+                    Some(v) => v,
+                    None => match g.closest_vehicle(14.0) {
+                        Ok(v) => v,
+                        Err(_) => {
+                            say(g, "Get in a vehicle (or stand next to one) first");
+                            return Ok(());
+                        }
+                    },
+                };
+                let (part, jammed) = v.remove_tracker()?;
+                let left = v.tracker_part().ok().flatten();
+                // The game puts the tracker back: keep taking it off this vehicle while it exists.
+                if let Ok(h) = v.handle() {
+                    keep_tracker_off(g, h);
+                }
+                zrox::log!("tracker: part {} (still on: {}), tracker blocked: {jammed}", if part { "taken off" } else { "none" }, left.is_some());
+                say(
+                    g,
+                    match (part, jammed, left.is_some()) {
+                        (_, _, true) => "Couldn't take the tracker off this vehicle",
+                        (true, _, false) => "Tracker removed",
+                        (false, true, false) => "Tracker removed (it was only pinging)",
+                        (false, false, false) => "This vehicle has no tracker",
+                    },
+                );
+            }
             Event::Selected { page: VEHICLE, row } => {
                 let what = with_vehicle(g, |v| match row {
                     VEHICLE_REPAIR => v.repair().map(|_| "Repaired"),
@@ -2978,6 +3521,9 @@ impl MenuHandler for TrainerMenu {
             }
             Event::Toggled { page: CAMERA, row: CAMERA_DRIFT, on } => {
                 DRIFT_MODE.store(on, core::sync::atomic::Ordering::Relaxed);
+                if on {
+                    extras::drift_started();
+                }
                 g.store().set("veh_drift", on)?;
                 say(g, &alloc::format!("Drift mode: {}", on_off(on)));
             }
@@ -3083,10 +3629,6 @@ impl MenuHandler for TrainerMenu {
                 let page = self.wardrobe_page(g);
                 menu.push(page);
             }
-            Event::Selected { page: PLAYER, row: PLAYER_CLOTHES } => {
-                let page = self.wardrobe_page(g);
-                menu.push(page);
-            }
             Event::Selected { page: WARDROBE, row } => {
                 if let Some(&c) = self.wardrobe_cats.get(row).filter(|&&c| c != usize::MAX) {
                     let page = self.wardrobe_list(g, c, "");
@@ -3168,6 +3710,11 @@ impl MenuHandler for TrainerMenu {
                 }
             }
             Event::Selected { page: CHARACTER, row } if row == CHARACTERS.len() + 8 => menu.push(Self::saved_chars_page(g)),
+            Event::Selected { page: CHARACTER, row } if row == CHARACTERS.len() + 10 => menu.push(extras::tattoos_page()),
+            Event::Selected { page: CHARACTER, row } if row == CHARACTERS.len() + 9 => {
+                let page = extras::outfits_page(&mut self.extras, g);
+                menu.push(page);
+            }
             Event::Selected { page: SAVED_CHARS, row } => {
                 let n = row + 1;
                 if saved_person(g, n).is_some() {
@@ -3318,6 +3865,15 @@ impl MenuHandler for TrainerMenu {
             }
             Event::Selected { page: CHARACTER, row } => match CHARACTERS.get(row) {
                 Some(&(name, model)) => {
+                    // No switching straight between Jason and Lucia.
+                    let now = g.player()?.model()?;
+                    let (jason, lucia) = (CHARACTERS[0].1, CHARACTERS[1].1);
+                    if (model == jason && now == lucia) || (model == lucia && now == jason) {
+                        let me = if now == jason { "Jason" } else { "Lucia" };
+                        zrox::log!("character: refused a switch from {me} to {name}");
+                        say(g, &alloc::format!("You're playing as {me}: you can't switch to {name}"));
+                        return Ok(());
+                    }
                     // Without a remembered look the new ped would have no body: invisible.
                     let _ = learn_outfits(g);
                     if g.store().get(&outfit_key(model)).is_none() {
@@ -3340,7 +3896,7 @@ impl MenuHandler for TrainerMenu {
                 }
             },
             Event::Selected { page: PLAYER, row: PLAYER_WANTED } => menu.push(Self::wanted_page(g)),
-            Event::Toggled { page: WANTED, row: 0, on } | Event::Toggled { page: PLAYER, row: PLAYER_NEVER_WANTED, on } => {
+            Event::Toggled { page: WANTED, row: 0, on } => {
                 set_never_wanted(g, on)?;
                 say(g, &alloc::format!("Never wanted: {}", on_off(on)));
                 if let Some(p) = menu.page_mut() {
@@ -3348,6 +3904,7 @@ impl MenuHandler for TrainerMenu {
                         *p = Self::wanted_page(g);
                     }
                 }
+                show_wanted_on_player_page(g, menu);
             }
             Event::Selected { page: WANTED, row } if (1..=7).contains(&row) => {
                 let me = g.player()?;
@@ -3381,6 +3938,7 @@ impl MenuHandler for TrainerMenu {
                 if let Some(p) = menu.page_mut() {
                     *p = Self::wanted_page(g);
                 }
+                show_wanted_on_player_page(g, menu);
             }
             Event::Selected { page: MAIN, row: MAIN_SETTINGS } => menu.push(Self::settings_page(g)),
             Event::Toggled { page: SETTINGS, row, on } if row == STYLE_FIELDS.len() + 1 => {
@@ -3388,9 +3946,28 @@ impl MenuHandler for TrainerMenu {
                 g.set_run_in_scripts(on);
                 say(g, &alloc::format!("Run inside the game's scripts: {}", on_off(on)));
             }
+            Event::Selected { page: SETTINGS, row } if row == STYLE_FIELDS.len() + 2 => {
+                let now = g.store().get("style.theme").unwrap_or_default();
+                let rows = THEMES.iter().map(|t| Row::action(t.name).detail(if t.name == now { "now" } else { "" })).collect();
+                menu.push(Page::new(THEME_PICK, "Theme", rows));
+            }
+            Event::Selected { page: THEME_PICK, row } => {
+                if let Some(t) = THEMES.get(row) {
+                    apply_theme(g, t)?;
+                    g.set_menu_style(&style_spec(g));
+                    say(g, &alloc::format!("Theme: {}", t.name));
+                    menu.pop();
+                    if let Some(p) = menu.page_mut() {
+                        *p = Self::settings_page(g);
+                    }
+                }
+            }
             Event::Selected { page: SETTINGS, row } if row == STYLE_FIELDS.len() => {
                 for f in &STYLE_FIELDS {
                     let _ = g.store().remove(&alloc::format!("style.{}", f.key));
+                }
+                for k in THEME_KEYS.iter().chain(["theme"].iter()) {
+                    let _ = g.store().remove(&alloc::format!("style.{k}"));
                 }
                 g.set_menu_style(&style_spec(g));
                 say(g, "Menu settings reset");

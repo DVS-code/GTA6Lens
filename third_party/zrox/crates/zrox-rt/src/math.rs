@@ -25,8 +25,23 @@ impl Vec3 {
         self.x * o.x + self.y * o.y + self.z * o.z
     }
 
+    /// The right-handed cross product `self × o`.
+    pub fn cross(self, o: Vec3) -> Vec3 {
+        Vec3::new(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
+    }
+
     pub fn length(self) -> f32 {
         libm::sqrtf(self.dot(self))
+    }
+
+    /// A unit vector in the same direction, or `UP` if the vector is too short to normalise.
+    pub fn normalized(self) -> Vec3 {
+        let n = self.length();
+        if n > 1e-6 {
+            self * (1.0 / n)
+        } else {
+            Vec3::UP
+        }
     }
 
     pub fn distance(self, o: Vec3) -> f32 {
@@ -114,6 +129,22 @@ pub fn rotation_of([right, forward, up]: [Vec3; 3]) -> Rotation {
     Rotation { pitch, roll, yaw }
 }
 
+/// Matrix rows right, forward, up for a [`Rotation`]. The inverse of [`rotation_of`]: yaw is
+/// applied first, then pitch, then roll, so `basis_of(rotation_of(b)) == b` for an orthonormal `b`.
+pub fn basis_of(r: Rotation) -> [Vec3; 3] {
+    let (sy, cy) = (libm::sinf(r.yaw), libm::cosf(r.yaw));
+    let (sp, cp) = (libm::sinf(r.pitch), libm::cosf(r.pitch));
+    let (sr, cr) = (libm::sinf(r.roll), libm::cosf(r.roll));
+    // forward: yaw about z, then pitch about the right axis (nose up is +z).
+    let forward = Vec3::new(-sy * cp, cy * cp, sp);
+    // right and up: start upright for the heading, then roll about forward.
+    let right0 = Vec3::new(cy, sy, 0.0);
+    let up0 = right0.cross(forward); // completes the right-handed frame (right × forward = up) before roll
+    let right = right0 * cr - up0 * sr;
+    let up = right0 * sr + up0 * cr;
+    [right, forward, up]
+}
+
 /// The rotation (no roll) that looks from `from` towards `to`.
 pub fn look_rotation(from: Vec3, to: Vec3) -> Rotation {
     let d = to - from;
@@ -169,6 +200,34 @@ mod tests {
         assert!(close(r.dot(f), 0.0) && close(r.dot(u), 0.0) && close(f.dot(u), 0.0));
         assert!(close(r.length(), 1.0) && close(f.length(), 1.0));
         assert!((f - forward(1.1)).length() < 1e-6);
+    }
+
+    #[test]
+    fn basis_of_is_the_inverse_of_rotation_of() {
+        for &(p, rl, y) in &[
+            (0.0f32, 0.0f32, 0.0f32),
+            (0.0, 0.0, 1.1),
+            (0.4, 0.0, 0.0),
+            (0.0, -0.6, 0.0),
+            (0.3, 0.5, -2.0),
+            (-0.7, 0.2, 2.5),
+        ] {
+            let r = Rotation { pitch: p, roll: rl, yaw: y };
+            let [right, fwd, up] = basis_of(r);
+            // orthonormal, right-handed
+            assert!(close(right.length(), 1.0) && close(fwd.length(), 1.0) && close(up.length(), 1.0), "{r:?}");
+            assert!(close(right.dot(fwd), 0.0) && close(right.dot(up), 0.0) && close(fwd.dot(up), 0.0), "{r:?}");
+            assert!((right.cross(fwd) - up).length() < 1e-4, "handedness {r:?}");
+            // round trip
+            let b = rotation_of([right, fwd, up]);
+            assert!(close(b.pitch, p) && close(b.roll, rl) && close(wrap_angle(b.yaw - y), 0.0), "{r:?} -> {b:?}");
+        }
+        // basis_of(heading-only) matches the upright basis()
+        let a = basis_of(Rotation { pitch: 0.0, roll: 0.0, yaw: 0.9 });
+        let b = basis(0.9);
+        for i in 0..3 {
+            assert!((a[i] - b[i]).length() < 1e-5, "row {i}");
+        }
     }
 
     #[test]

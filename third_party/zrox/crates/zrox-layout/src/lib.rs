@@ -598,6 +598,8 @@ mod tests {
         assert_eq!(game::INV_CARRY_WEAPON_READ.rva, game::INV_CARRY_ROOM.rva + 0x18);
         assert_eq!(game::INV_CARRY_KIND_READ.bytes[3] as usize, game::WEAPON_INFO_DATA);
         assert_eq!(game::INV_CARRY_KIND_READ.bytes[11] as usize, game::WEAPON_DATA_CARRY_KIND);
+        assert_eq!(u16::from_le_bytes([game::VEHICLE_CLASS_READ.bytes[3], game::VEHICLE_CLASS_READ.bytes[4]]) as usize, game::VEHICLE_MODEL_CLASS);
+        assert_eq!(game::VEHICLE_CLASS_READ.bytes[16], game::VEHICLE_MODEL_CLASS_MASK);
         // The reset's call goes to the kind-3 setter, whose max read is at +0x14.
         let call = game::INV_CARRY_DEFAULTS_READ.rva as i64 + 14 + disp_at(&game::INV_CARRY_DEFAULTS_READ, 10) as i32 as i64;
         assert_eq!(call as u32 + 0x14, game::INV_CARRY_MAX3_READ.rva);

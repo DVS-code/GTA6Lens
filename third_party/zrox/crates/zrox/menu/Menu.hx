@@ -39,7 +39,7 @@ class MenuView extends Sprite {
 	public static inline var SCALE = 1.5;
 
 	// The look: these defaults, changed by `zrox_style`.
-	var NAME = "VITrainer";
+	var NAME = "VITrainer 1.0";
 	var TAG = "MOD MENU";
 	var BANNER_TOP = 0x161616;
 	var BANNER_BOTTOM = 0x050505;
@@ -51,6 +51,15 @@ class MenuView extends Sprite {
 	var TEXT = 0xF2F2F2;
 	var TEXT_DIM = 0x9A9A9A;
 	var TEXT_DARK = 0x0C0C0C;
+	// The Menyoo look (Menyoo DX12, MIT, (c) 2026 joeplenty): its own colours for the title, the
+	// counter and the highlight's strength, and the thin line over the footer.
+	var LAYOUT = "menyoo";
+	var TITLE_TEXT = 0xFFFFFF;
+	var COUNT_TEXT = 0xFFFFFF;
+	var HIGHLIGHT_ALPHA = 0.83;
+	var THIN_LINE = true;
+	var SCALE_NOW = SCALE;
+	var titleShadow:TextField;
 
 	var bg:Shape;
 	var title:TextField;
@@ -61,6 +70,8 @@ class MenuView extends Sprite {
 	var details:Array<TextField> = [];
 	var footer:TextField;
 	var description:TextField;
+	/** A trainer message ("Game speed: Normal"), shown above the menu while it is open. */
+	var noticeField:TextField;
 	var regular:String;
 	var bold:String;
 
@@ -72,6 +83,8 @@ class MenuView extends Sprite {
 		bold = new MenuFontBold().fontName;
 		bg = new Shape();
 		addChild(bg);
+		titleShadow = text(bold, 41, 0x000000, TextFormatAlign.CENTER);
+		titleShadow.visible = false;
 		title = text(bold, 46, TEXT, TextFormatAlign.CENTER);
 		tag = text(regular, 12, ACCENT, TextFormatAlign.CENTER);
 		sub = text(bold, 16, ACCENT, TextFormatAlign.LEFT);
@@ -84,6 +97,8 @@ class MenuView extends Sprite {
 		description = text(regular, 16, TEXT, TextFormatAlign.LEFT);
 		description.wordWrap = true;
 		description.multiline = true;
+		noticeField = text(bold, 17, TEXT, TextFormatAlign.LEFT);
+		noticeField.visible = false;
 		scaleX = scaleY = SCALE;
 		x = X * (1 - SCALE);
 		y = Y * (1 - SCALE);
@@ -143,7 +158,32 @@ class MenuView extends Sprite {
 				styleFailed = true;
 			}
 		}
+		// A message can ride in front of the description, between two \x01 characters.
+		var notice = "";
+		if (descriptionText != null && descriptionText.length > 0 && descriptionText.charCodeAt(0) == 1) {
+			var end = descriptionText.indexOf(String.fromCharCode(1), 1);
+			if (end > 0) {
+				notice = descriptionText.substring(1, end);
+				descriptionText = descriptionText.substr(end + 1);
+			}
+		}
 		bg.graphics.clear();
+		if (LAYOUT == "menyoo") {
+			var bottom = drawMenyoo(titleText, search, counterText, rows, highlighted, descriptionText);
+			drawNotice(notice, 115.0, 384.0, bottom);
+			visible = true;
+			return !styleFailed;
+		}
+		titleShadow.visible = false;
+		title.defaultTextFormat = new TextFormat(bold, 46, TEXT, null, null, null, null, null, TextFormatAlign.CENTER);
+		footer.alpha = 1;
+		footer.defaultTextFormat = new TextFormat(regular, 13, TEXT_DIM, null, null, null, null, null, TextFormatAlign.CENTER);
+		counter.defaultTextFormat = new TextFormat(regular, 16, TEXT_DIM, null, null, null, null, null, TextFormatAlign.RIGHT);
+		sub.defaultTextFormat = new TextFormat(bold, 16, ACCENT, null, null, null, null, null, TextFormatAlign.LEFT);
+		sub.visible = true;
+		counter.visible = true;
+		tag.visible = true;
+		anchor(X, Y);
 		var y = Y;
 
 		// Banner: the menu's name on a dark gradient, a thin accent line under it.
@@ -197,8 +237,10 @@ class MenuView extends Sprite {
 					right = f.length > 2 ? f[2] : "";
 					if (!hi) rightColor = TEXT_DIM;
 			}
-			place(labels[i], X + PAD + 2, y + 6, W - 2 * PAD - 150, ROW_H, f.length > 1 ? f[1] : "", color);
 			place(details[i], X + W - PAD - 190, y + 8, 190, ROW_H, right, rightColor);
+			// The label gets the width the right side leaves.
+			var reserve = right == "" ? 0.0 : Math.min(190, details[i].textWidth + 16);
+			place(labels[i], X + PAD + 2, y + 6, W - 2 * PAD - 4 - reserve, ROW_H, f.length > 1 ? f[1] : "", color);
 			y += ROW_H;
 		}
 		if (lines.length == 0) {
@@ -223,11 +265,166 @@ class MenuView extends Sprite {
 			place(description, X + PAD, y + 10, W - 2 * PAD, 60, descriptionText, TEXT);
 			description.autoSize = TextFieldAutoSize.LEFT;
 			rect(X, y + 3, W, description.height + 16, PANEL, PANEL_ALPHA);
+			y += 3 + description.height + 16;
 		}
+		drawNotice(notice, X, W, y);
 		visible = true;
 		// Drawn either way; false tells the runtime the look didn't take (it logs that and sends
 		// the look on its own from then on).
 		return !styleFailed;
+	}
+
+	/**
+	 * The trainer's message in a strip just under the menu (`bottom` is the menu's bottom edge, in
+	 * the menu's own coordinates, so the strip moves and scales with the menu's size).
+	 */
+	function drawNotice(s:String, left:Float, width:Float, bottom:Float) {
+		noticeField.visible = s != "";
+		if (s == "") return;
+		var h = 40.0, y = bottom + 8;
+		rect(left, y, width, h, PANEL, Math.min(1, PANEL_ALPHA + 0.15));
+		rect(left, y, 4, h, ACCENT, 1.0);
+		var size = 17;
+		while (true) {
+			noticeField.defaultTextFormat = new TextFormat(bold, size, TEXT, null, null, null, null, null, TextFormatAlign.LEFT);
+			place(noticeField, left + 14, y + (h - size) / 2 - 3, width - 22, h, s, TEXT);
+			if (size <= 12 || noticeField.textWidth <= width - 28) break;
+			size--;
+		}
+	}
+
+	/** Keeps the menu's top-left corner at (`ax`, `ay`) whatever its size. */
+	function anchor(ax:Float, ay:Float) {
+		scaleX = scaleY = SCALE_NOW;
+		x = ax * (1 - SCALE_NOW);
+		y = ay * (1 - SCALE_NOW);
+	}
+
+	/** A colour `pct` percent as bright. */
+	function dim(c:Int, pct:Int):Int {
+		var r = ((c >> 16) & 0xFF) * pct / 100, g = ((c >> 8) & 0xFF) * pct / 100, b = (c & 0xFF) * pct / 100;
+		return (Std.int(r) << 16) | (Std.int(g) << 8) | Std.int(b);
+	}
+
+	/** Menyoo's own look: a coloured title box, the options on a dark list, a full-width highlight,
+	 * round toggles, and the counter in a footer bar. Its 1920x1080 layout, from Menyoo DX12. */
+	/** Draws the Menyoo look; returns the y of its bottom edge. */
+	function drawMenyoo(titleText:String, search:String, counterText:String, rows:String, highlighted:Int, descriptionText:String):Float {
+		var MX = 115.0, MW = 384.0, BANNER = 90.0, ROW = 38.0, FOOT = 37.0, SEARCH_H = 30.0;
+		var top = 82.0;
+		anchor(MX, top);
+		tag.visible = false;
+		sub.visible = false;
+		counter.visible = false;
+		var y = top;
+
+		// The title box: the page's name on the theme colour (the menu's name on the main page).
+		vgradient(MX, y, MW, BANNER, ACCENT, dim(ACCENT, 62));
+		var main = titleText == null || titleText == "" || titleText == "Z-ROX" || titleText == "VITrainer" || titleText == NAME;
+		var t = main ? NAME : titleText;
+		var size = t.length < 15 ? 41 : (t.length < 19 ? 34 : (t.length < 23 ? 28 : 23));
+		var fmt = new TextFormat(bold, size, TITLE_TEXT, null, null, null, null, null, TextFormatAlign.CENTER);
+		title.defaultTextFormat = fmt;
+		var ty = y + (BANNER - size * 1.25) / 2;
+		var white = ((TITLE_TEXT >> 16) & 0xFF) > 240 && ((TITLE_TEXT >> 8) & 0xFF) > 240 && (TITLE_TEXT & 0xFF) > 240;
+		titleShadow.visible = white;
+		if (white) {
+			titleShadow.defaultTextFormat = new TextFormat(bold, size, 0x000000, null, null, null, null, null, TextFormatAlign.CENTER);
+			place(titleShadow, MX + 2, ty + 2, MW, BANNER, t, 0x000000);
+			titleShadow.alpha = 0.85;
+		}
+		place(title, MX, ty, MW, BANNER, t, TITLE_TEXT);
+		y += BANNER;
+
+		// The search, when the page has one.
+		if (search != null) {
+			rect(MX, y, MW, SEARCH_H, dim(PANEL, 100), 0.95);
+			sub.visible = true;
+			sub.defaultTextFormat = new TextFormat(bold, 15, ACCENT, null, null, null, null, null, TextFormatAlign.LEFT);
+			place(sub, MX + 12, y + 6, MW - 24, SEARCH_H, "Search: " + search + "_", ACCENT);
+			y += SEARCH_H;
+		}
+
+		var lines = rows == null || rows == "" ? [] : rows.split("\n");
+		var shown = lines.length == 0 ? 1 : lines.length;
+		rect(MX, y, MW, shown * ROW, PANEL, PANEL_ALPHA);
+		for (i in 0...MAX_ROWS) {
+			var on = i < lines.length;
+			labels[i].visible = on;
+			details[i].visible = on;
+			if (!on) continue;
+			var f = lines[i].split("\t");
+			var kind = f[0];
+			var hi = i == highlighted;
+			var color = hi ? TEXT_DARK : TEXT;
+			if (hi) {
+				vgradient(MX, y, MW, ROW, HIGHLIGHT, dim(HIGHLIGHT, 80));
+				// The highlight's own strength: the list shows through a little.
+				rect(MX, y, MW, ROW, PANEL, (1 - HIGHLIGHT_ALPHA) * PANEL_ALPHA);
+			}
+			var right = "";
+			var rightColor = color;
+			var cx = MX + MW - 18, cy = y + ROW / 2;
+			switch (kind) {
+				case "s":
+					right = ">";
+				case "1":
+					bg.graphics.beginFill(hi ? dim(ACCENT, 70) : ACCENT, 1.0);
+					bg.graphics.drawCircle(cx, cy, 8);
+					bg.graphics.endFill();
+				case "0":
+					bg.graphics.lineStyle(2, hi ? 0x555555 : 0xBBBBBB, 1.0);
+					bg.graphics.drawCircle(cx, cy, 7);
+					bg.graphics.lineStyle();
+				default:
+					right = f.length > 2 ? f[2] : "";
+					if (!hi) rightColor = TEXT_DIM;
+			}
+			place(details[i], MX + MW - 10 - 170, y + 9, 170, ROW, right, rightColor);
+			// The label gets all the width the right side leaves (a dot, ">" or the detail text), and
+			// a smaller font if it still doesn't fit, so long names show whole.
+			var reserve = 0.0;
+			if (kind == "1" || kind == "0") reserve = 30;
+			else if (right != "") reserve = Math.min(170, details[i].textWidth + 16);
+			var lw = MW - 22 - reserve;
+			var label = f.length > 1 ? f[1] : "";
+			var size = 19;
+			while (true) {
+				labels[i].defaultTextFormat = new TextFormat(regular, size, color, null, null, null, null, null, TextFormatAlign.LEFT);
+				place(labels[i], MX + 11, y + 7 + (19 - size) / 2, lw, ROW, label, color);
+				if (size <= 14 || labels[i].textWidth <= lw - 6) break;
+				size--;
+			}
+			y += ROW;
+		}
+		if (lines.length == 0) {
+			labels[0].visible = true;
+			place(labels[0], MX + 11, y + 7, MW - 22, ROW, "No matches", TEXT_DIM);
+			y += ROW;
+		}
+
+		// The footer: a thin line, then the counter.
+		if (THIN_LINE) rect(MX, y, MW, 1, 0xFFFFFF, 0.9);
+		rect(MX, y + (THIN_LINE ? 1 : 0), MW, FOOT, dim(PANEL, 100), Math.min(1, PANEL_ALPHA + 0.15));
+		counter.visible = true;
+		counter.defaultTextFormat = new TextFormat(regular, 16, COUNT_TEXT, null, null, null, null, null, TextFormatAlign.RIGHT);
+		place(counter, MX + MW - 12 - 140, y + 9, 140, FOOT, counterText == null ? "" : counterText, COUNT_TEXT);
+		footer.defaultTextFormat = new TextFormat(regular, 13, COUNT_TEXT, null, null, null, null, null, TextFormatAlign.LEFT);
+		place(footer, MX + 12, y + 11, MW - 170, FOOT, NAME, COUNT_TEXT);
+		footer.alpha = 0.7;
+		y += FOOT + (THIN_LINE ? 1 : 0);
+
+		var hasDescription = descriptionText != null && descriptionText != "";
+		description.visible = hasDescription;
+		if (hasDescription) {
+			y += 6;
+			rect(MX, y, MW, 2, ACCENT, 1.0);
+			place(description, MX + 11, y + 9, MW - 22, 60, descriptionText, TEXT);
+			description.autoSize = TextFieldAutoSize.LEFT;
+			rect(MX, y + 2, MW, description.height + 14, PANEL, Math.min(1, PANEL_ALPHA + 0.1));
+			y += 2 + description.height + 14;
+		}
+		return y;
 	}
 
 	@:keep public function zrox_hide():Bool {
@@ -336,11 +533,14 @@ class MenuView extends Sprite {
 				case "opacity": if (number >= 0) alpha = clamp(number, 0.05, 1);
 				case "scale":
 					if (number >= 0) {
-						var s = clamp(number, 0.5, 3);
-						scaleX = scaleY = s;
-						x = X * (1 - s);
-						y = Y * (1 - s);
+						SCALE_NOW = clamp(number, 0.5, 3);
+						anchor(X, Y);
 					}
+				case "layout": LAYOUT = value;
+				case "title_text": if (colour != null) TITLE_TEXT = colour;
+				case "count_text": if (colour != null) COUNT_TEXT = colour;
+				case "highlight_alpha": if (number >= 0) HIGHLIGHT_ALPHA = clamp(number, 0, 1);
+				case "thin_line": THIN_LINE = value != "0";
 				default:
 					return false;
 			}
@@ -418,6 +618,9 @@ class Menu {
 		#else
 		m.zrox_set("VITrainer", null, "1/2", "s\tSpawn vehicle\t\n1\tInvincible\t", 0, "Pick a vehicle to spawn next to you.");
 		#end
+		#elseif zrox_preview_long
+		m.zrox_set("Free camera", null, "10/11",
+			"s\tFree camera speed\tNormal\ns\tFree camera field of view\t50\ns\tFree camera roll\t\n0\tSlow the world while flying\t\na\tTeleport me here\t\na\tDolly: add keyframe\t0\n1\tDolly: loop\t\ns\tDolly: seconds per keyframe\t4 s\na\tSnapshot this vehicle (debug)\t\na\tUse the nearest bench, wall or ATM\t", 8, "\x01Game speed: Normal\x01Stops the path and clears its keyframes.");
 		#elseif zrox_preview_spawn
 		m.zrox_set("Spawn vehicle", "ban", "2/4",
 			"a\tBanshee\tBravado\na\tBanshee 900R\tBravado\na\tBanshee GTS\tBravado\na\tBandito\tBF", 1, "");

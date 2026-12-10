@@ -48,6 +48,7 @@ mod cutscene;
 mod entity;
 mod error;
 pub mod events;
+pub mod extra;
 pub mod files;
 pub mod fire;
 mod game;

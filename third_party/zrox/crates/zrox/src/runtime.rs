@@ -292,6 +292,9 @@ pub fn unload() -> i32 {
     // The game's command back to its own code first: this copy stops ticking in the scripts.
     zrox_rt::script_tick::uninstall();
     zrox_rt::cam_guard::uninstall();
+    zrox_rt::cam_smooth::uninstall();
+    zrox_rt::postfx_guard::uninstall();
+    zrox_rt::engine::files::timecycle_restore_modifier();
     let mut waited = 0;
     while BUSY.swap(true, Ordering::Acquire) {
         if waited >= UNLOAD_WAIT_MS {
@@ -405,7 +408,7 @@ fn init(register: fn(&mut Mod), name: &str, version: &str) -> Phase {
     // game's), appended to. `zrox.log_path` in the settings changes where.
     let host_log = cfg.get("zrox.log_path").unwrap_or(HOST_LOG_FILE);
     let host_ok = log::init_host(host_log);
-    crate::log!("================ VITrainer started ================");
+    crate::log!("================ VITrainer 1.0 started ================");
     crate::log!("log: {} {host_log}", if host_ok { "writing to" } else { "could not open" });
     // Saved settings and the store: next to the log, through the host's own file functions too.
     let data_dir = match cfg.get("zrox.data_dir") {
@@ -584,6 +587,7 @@ impl Runtime {
             // The controller: RB + D-pad left opens and closes the menu; while it is open the
             // D-pad, A, B, LB and RB drive it and are kept from the game (read first, then blocked).
             let open = mr.menu.is_open();
+            crate::menu::OPEN.store(open, core::sync::atomic::Ordering::Relaxed);
             let page = pad_share::page(now);
             // Without the shared page, the controller is read from Windows (XInput) when it can
             // be: the game's own reading of a control says "up" while the control is disabled, so
@@ -601,9 +605,43 @@ impl Runtime {
                 crate::log!("pad: menu buttons held {held:#04x} (menu {})", if open { "open" } else { "closed" });
             }
             let (toggle, pad_keys) = mr.pad.poll(held, now, open);
-            if open {
+            // Which the menu is being driven with: the controller (any of its menu buttons) or the
+            // keyboard (the menu keys, or F4).
+            if held != 0 {
+                mr.pad.keyboard = false;
+            } else if MENU_KEYS.iter().any(|&k| table.is_down(k)) {
+                mr.pad.keyboard = true;
+            }
+            if open && mr.pad.keyboard {
+                // On the keyboard only the menu's own keys (arrows, Enter, Backspace, Esc) are kept
+                // from the game: everything else on the keyboard and mouse still plays.
+                for c in KEYBOARD_BLOCKED {
+                    crate::controls::disable_raw(c);
+                }
+                mr.queued.extend(pad_keys.into_iter().map(|k| (k, false)));
+            } else if open {
                 // The game's own actions on the menu's buttons: always, each alone.
                 for c in GAME_ACTIONS_BLOCKED {
+                    crate::controls::disable_raw(c);
+                }
+                // On the controller the game gets nothing but the two sticks (walking or steering,
+                // and looking around), the gas and brake, and getting in and out of vehicles: every
+                // other control action it has is disabled (holding the D-pad opened the game's own
+                // menus). When the menu itself reads the controller through the game's controls,
+                // those stay readable too.
+                let reading_game = page.is_none() && host.is_none();
+                // The radio's actions with everything on their buttons (D-pad left showed it).
+                for c in RADIO_ACTIONS {
+                    crate::controls::disable_with_related_raw(c);
+                }
+                // While a trigger is held (driving), the game keeps all but the menu buttons' own
+                // actions: the gas, the brake and starting the engine go through whatever they are
+                // called in this game.
+                let driving = host.is_some() && host_pad::triggers_held(now);
+                for c in all_controls().filter(|_| !driving) {
+                    if STICKS.contains(&c) || (reading_game && PAD_CONTROLS.iter().any(|(_, cs)| cs.contains(&c))) {
+                        continue;
+                    }
                     crate::controls::disable_raw(c);
                 }
                 // The menu's own controls only when the menu reads the controller some other way
@@ -1085,6 +1123,81 @@ const GAME_ACTIONS_BLOCKED: [Control; 30] = [
     Control::named("INPUT_SPECIAL_ABILITY"),
 ];
 
+/// The radio, which the D-pad brings up.
+const RADIO_ACTIONS: [Control; 4] = [
+    Control::named("INPUT_VEH_NEXT_RADIO"),
+    Control::named("INPUT_VEH_PREV_RADIO"),
+    Control::named("INPUT_VEH_NEXT_RADIO_TRACK"),
+    Control::named("INPUT_VEH_PREV_RADIO_TRACK"),
+];
+
+/// The keys that drive the menu (and F4, which opens it): pressing one means the menu is being
+/// used from the keyboard.
+const MENU_KEYS: [Key; 10] = [Key::Up, Key::Down, Key::Left, Key::Right, Key::Enter, Key::Backspace, Key::Escape, Key::PageUp, Key::PageDown, Key::F4];
+
+/// Kept from the game while the menu is used from the keyboard: the game's actions on the menu's
+/// keys (the arrows, Enter, Backspace and Esc: its own menus, pause, the phone).
+const KEYBOARD_BLOCKED: [Control; 15] = [
+    Control::named("INPUT_FRONTEND_UP"),
+    Control::named("INPUT_FRONTEND_DOWN"),
+    Control::named("INPUT_FRONTEND_LEFT"),
+    Control::named("INPUT_FRONTEND_RIGHT"),
+    Control::named("INPUT_FRONTEND_ACCEPT"),
+    Control::named("INPUT_FRONTEND_CANCEL"),
+    Control::named("INPUT_FRONTEND_SELECT"),
+    Control::named("INPUT_FRONTEND_PAUSE"),
+    Control::named("INPUT_FRONTEND_PAUSE_ALTERNATE"),
+    Control::named("INPUT_CELLPHONE_CANCEL"),
+    Control::named("INPUT_PHONE"),
+    Control::named("INPUT_SCRIPT_PAD_UP"),
+    Control::named("INPUT_SCRIPT_PAD_DOWN"),
+    Control::named("INPUT_SCRIPT_PAD_LEFT"),
+    Control::named("INPUT_SCRIPT_PAD_RIGHT"),
+];
+
+/// Left there for the game while the menu is open: the left stick (walking, or steering in a
+/// vehicle), the right stick (looking around), and the gas and brake (the triggers: cars, boats,
+/// aircraft throttle, bicycle brakes), and Y to get in and out of vehicles; on a keyboard, WASD,
+/// the mouse and F.
+const STICKS: [Control; 28] = [
+    Control::named("INPUT_ENTER"),
+    Control::named("INPUT_VEH_EXIT"),
+    Control::named("INPUT_VEH_ACCELERATE"),
+    Control::named("INPUT_VEH_BRAKE"),
+    Control::named("INPUT_VEH_BOAT_ACCELERATE"),
+    Control::named("INPUT_VEH_BOAT_BRAKE"),
+    Control::named("INPUT_VEH_FLY_THROTTLE_UP"),
+    Control::named("INPUT_VEH_FLY_THROTTLE_DOWN"),
+    Control::named("INPUT_VEH_PUSHBIKE_REAR_BRAKE"),
+    Control::named("INPUT_VEH_PUSHBIKE_FRONT_BRAKE"),
+    Control::named("INPUT_MOVE_LR"),
+    Control::named("INPUT_MOVE_UD"),
+    Control::named("INPUT_MOVE_LEFT_ONLY"),
+    Control::named("INPUT_MOVE_RIGHT_ONLY"),
+    Control::named("INPUT_MOVE_UP_ONLY"),
+    Control::named("INPUT_MOVE_DOWN_ONLY"),
+    Control::named("INPUT_LOOK_LR"),
+    Control::named("INPUT_LOOK_UD"),
+    Control::named("INPUT_LOOK_LEFT_ONLY"),
+    Control::named("INPUT_LOOK_RIGHT_ONLY"),
+    Control::named("INPUT_LOOK_UP_ONLY"),
+    Control::named("INPUT_LOOK_DOWN_ONLY"),
+    Control::named("INPUT_VEH_MOVE_LR"),
+    Control::named("INPUT_VEH_MOVE_UD"),
+    Control::named("INPUT_VEH_MOVE_LEFT_ONLY"),
+    Control::named("INPUT_VEH_MOVE_RIGHT_ONLY"),
+    Control::named("INPUT_VEH_MOVE_UP_ONLY"),
+    Control::named("INPUT_VEH_MOVE_DOWN_ONLY"),
+];
+
+/// Every control action the game has (its own table of their names).
+fn all_controls() -> impl Iterator<Item = Control> {
+    use zrox_rt::layout::game::{CONTROL_NAMES, CONTROL_NAME_COUNT};
+    let base = zrox_rt::link::game_addr(CONTROL_NAMES.rva) as *const u32;
+    // SAFETY: CONTROL_NAMES is checked against the game at load; the table is read-only data.
+    (0..CONTROL_NAME_COUNT).map(move |i| Control::from_hash(unsafe { core::ptr::read_unaligned(base.add(i)) }))
+}
+
 /// The menu buttons held now. A button whose keyboard stand-in key is down is left out: with no
 /// controller connected the keyboard is a pad too, and the menu already reads those keys.
 fn pad_buttons(table: &impl KeyState) -> u8 {
@@ -1220,6 +1333,16 @@ mod host_pad {
         Some(unsafe { core::mem::transmute::<usize, GetState>(FUNC.load(Ordering::Acquire)) })
     }
 
+    /// Whether a trigger (gas or brake) is held on any controller.
+    pub fn triggers_held(now: u64) -> bool {
+        let Some(get) = func(now) else { return false };
+        (0..4).any(|user| {
+            let mut s = XInputState::default();
+            // SAFETY: `s` is an XINPUT_STATE; 0 is ERROR_SUCCESS (a pad in that slot).
+            unsafe { get(user, &mut s) == 0 && (s.left_trigger > 30 || s.right_trigger > 30) }
+        })
+    }
+
     pub fn menu_buttons(now: u64) -> Option<u8> {
         let get = func(now)?;
         let mut any = false;
@@ -1255,6 +1378,8 @@ struct PadMenu {
     repeat_at: u64,
     /// Whether the blocking was logged since the menu opened.
     blocking: bool,
+    /// Whether the menu is being driven from the keyboard (else the controller).
+    keyboard: bool,
 }
 
 impl PadMenu {
@@ -1324,7 +1449,22 @@ impl MenuRuntime {
 
     /// Brings the movie up to date with the menu.
     fn render(&mut self, style: &str) {
-        let view = self.menu.view();
+        let mut view = self.menu.view();
+        // A trainer message rides in front of the description, between two \x01 (the movie
+        // draws it above the menu).
+        match &mut view {
+            Some(v) => {
+                if let Some(n) = crate::menu::notice(sys::now_ms()) {
+                    v.description = alloc::format!("\u{1}{}\u{1}{}", n.replace('\u{1}', " "), v.description);
+                }
+            }
+            // The menu closed with a message still due: the game shows it.
+            None => {
+                if let Some(n) = crate::menu::take_notice(sys::now_ms()) {
+                    zrox_rt::engine::show_text(&n);
+                }
+            }
+        }
         let restyle = !style.is_empty() && self.style_shown.as_deref() != Some(style);
         if (view == self.shown && !(restyle && view.is_some())) || self.failed {
             return;

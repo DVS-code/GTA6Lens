@@ -326,7 +326,7 @@ mod win {
         }
         println!("trainer written at {at:#x} ({} bytes, {} pointers rebased)", section.len(), link.relocs.len());
         hook(process, site, link)?;
-        Ok("VITrainer is in the game. Open the menu with F4 or RB + D-pad left.".into())
+        Ok("VITrainer 1.0 is in the game. Open the menu with F4 or RB + D-pad left.".into())
     }
 
     /// Writes the hook with every game thread paused, none of them inside the bytes it changes.

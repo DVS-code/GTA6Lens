@@ -164,6 +164,29 @@ impl<'g> Entity<'g> {
         }
     }
 
+    /// The entity's angular velocity (rad/s, world axes). Zero if it has no physics.
+    pub fn angular_velocity(&self) -> Result<Vec3> {
+        let h = self.handle()?;
+        let mut a = zrox_rt::command::Args::new();
+        a.handle(h);
+        // SAFETY: (Handle) -> Vec3, as the table entry documents.
+        Ok(unsafe { zrox_rt::command::call(&zrox_rt::layout::game::GET_ENTITY_ROTATION_VELOCITY, &a, 2) }.vec3())
+    }
+
+    /// Sets the entity spinning at `w` rad/s (world axes), clamped by the game to the body's max
+    /// angular speed. Non-finite input is refused; no effect without physics.
+    pub fn set_angular_velocity(&self, w: Vec3) -> Result<()> {
+        if !w.is_finite() {
+            return Err(Error::InvalidArgument("the angular velocity must be finite"));
+        }
+        let h = self.handle()?;
+        let mut a = zrox_rt::command::Args::new();
+        a.handle(h).vec3(w);
+        // SAFETY: (Handle, Vec3), as the table entry documents.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::SET_ENTITY_ANGULAR_VELOCITY, &a, 0) };
+        Ok(())
+    }
+
     /// Health and maximum health, as the game's scripts read them (a vehicle's body health; 1000
     /// for an undamaged car). Buildings have none.
     pub fn health(&self) -> Result<(f32, f32)> {
@@ -210,6 +233,29 @@ impl<'g> Entity<'g> {
         } else {
             Err(Error::Unsupported("turning this kind of entity"))
         }
+    }
+
+    /// Sets the entity's full orientation from its world axes (right, forward, up), keeping pitch
+    /// and roll. Unlike [`set_heading`](Self::set_heading), which flattens the entity upright, this
+    /// suits steep ground, jumps, leaning bikes, boats and aircraft. The axes should be orthonormal
+    /// and right-handed; non-finite input is refused. `Error::Unsupported` for a kind of entity
+    /// whose heading setter Z-ROX doesn't know (the orientation is driven through it).
+    pub fn set_basis(&self, [right, forward, up]: [Vec3; 3]) -> Result<()> {
+        if ![right, forward, up].iter().all(|v| v.is_finite()) {
+            return Err(Error::InvalidArgument("the axes must be finite"));
+        }
+        let ptr = self.live()?;
+        // SAFETY: `live` checked the entity; the setter is checked against known ones.
+        if unsafe { engine::set_entity_basis(ptr, right, forward, up) } {
+            Ok(())
+        } else {
+            Err(Error::Unsupported("orienting this kind of entity"))
+        }
+    }
+
+    /// Sets the entity's full orientation from a [`Rotation`] (pitch, roll, yaw in radians).
+    pub fn set_rotation(&self, r: Rotation) -> Result<()> {
+        self.set_basis(math::basis_of(r))
     }
 
     /// Whether the entity belongs to the world's population (ambient traffic and pedestrians, not

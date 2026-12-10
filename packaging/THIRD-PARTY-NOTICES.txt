@@ -14,6 +14,11 @@ Z-ROX (the mod framework, its runtime and its injector)
   Source code: third_party\zrox\ in the GTA6Lens source (the loader is a
   modified copy of zrox-inject).
 
+Menyoo DX12 game-function mappings (in Z-ROX's "extra" module)
+  Copyright (c) 2026 joeplenty. License: MIT.
+  Full text: third_party\zrox\LICENSE-menyoo-dx12.txt in the source;
+  https://github.com/joeplenty/menyoo-dx12
+
 libm (Rust crate, used by the camera mod)
   License: MIT or Apache License 2.0. https://github.com/rust-lang/libm
 

@@ -96,6 +96,15 @@ impl Game<'_> {
             })
             .collect();
         list.sort_by(|a, b| (a.order, a.name.is_empty(), a.name.to_lowercase()).cmp(&(b.order, b.name.is_empty(), b.name.to_lowercase())));
+        // Once: how many weapons have a group with a name (for checking the groups are read right).
+        static LOGGED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        if !LOGGED.swap(true, core::sync::atomic::Ordering::Relaxed) {
+            let named = list.iter().filter(|w| !w.group.is_empty()).count();
+            let mut unknown: Vec<u32> = engine::weapon_items().into_iter().map(|e| e.group).filter(|g| !WEAPON_GROUPS.iter().any(|&(h, _)| h == *g)).collect();
+            unknown.sort_unstable();
+            unknown.dedup();
+            crate::log!("weapons: {} of {} in a named group; other groups seen: {:x?}", named, list.len(), unknown);
+        }
         list
     }
 }

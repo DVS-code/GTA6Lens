@@ -29,8 +29,10 @@ const SCENE_GENERATIONS: u32 = 64;
 /// ([`movie_scene_id`]), so neither collides with a generation.
 const SCENE_GENERATION_STRIDE: u32 = 0x1_0000;
 
-/// The size the game's own movie views are asked for (its UI resolution): the first view with a
-/// non-zero size among the manager's scenes.
+/// The size the game's own movie views are asked for (its UI resolution): the largest view among
+/// the manager's scenes. (The first one found was used before, but that can be a small view, a
+/// phone or map panel, when it comes first: the menu was then cut off on the right at the bigger
+/// menu sizes.)
 ///
 /// # Safety
 /// Call only on Z-ROX's home thread inside the hook; `mgr` is the game's UI scene manager.
@@ -40,17 +42,31 @@ unsafe fn ui_extent(mgr: usize) -> Option<(f32, f32)> {
     if array == 0 {
         return None;
     }
-    (0..count).find_map(|i| {
+    let mut best: Option<(f32, f32)> = None;
+    let mut seen = alloc::string::String::new();
+    for i in 0..count {
         let scene = rd::<usize>(array + i * 8);
         let view = if scene == 0 { 0 } else { rd::<usize>(scene + ui_scene::VIEW) };
         if view == 0 {
-            return None;
+            continue;
         }
         let (w, h) = (rd::<f32>(view + mv::EXTENT), rd::<f32>(view + mv::EXTENT + 4));
         // Finite and plausible, so a stray value can't make a huge or negative viewport.
         let ok = |v: f32| v.is_finite() && (1.0..=16384.0).contains(&v);
-        (ok(w) && ok(h)).then_some((w, h))
-    })
+        if !(ok(w) && ok(h)) {
+            continue;
+        }
+        if seen.len() < 400 {
+            seen.push_str(&alloc::format!(" {w:.0}x{h:.0}"));
+        }
+        if best.map_or(true, |(bw, bh)| w * h > bw * bh) {
+            best = Some((w, h));
+        }
+    }
+    if let Some((w, h)) = best {
+        crate::log!("ui: the game's views are{seen}; the menu takes {w:.0}x{h:.0}");
+    }
+    best
 }
 
 /// The view request for movie `hash` at `width` x `height`, filled as the game fills its own.

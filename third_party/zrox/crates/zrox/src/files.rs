@@ -30,6 +30,10 @@ use alloc::vec::Vec;
 
 use zrox_rt::command as raw;
 use zrox_rt::engine::files as f;
+
+pub use zrox_rt::engine::files::TcEntry;
+/// The timecycle variable for the screen-edge darkening (vignette) strength (game default 1).
+pub const TCVAR_VIGNETTE_INTENSITY: u32 = g::TCVAR_VIGNETTE_INTENSITY;
 use zrox_rt::layout::game as g;
 use zrox_rt::sys;
 
@@ -190,6 +194,34 @@ impl Game<'_> {
         // SAFETY: (f32).
         unsafe { raw::call(&g::SET_TIMECYCLE_MODIFIER_STRENGTH, &a, 0) };
         Ok(())
+    }
+
+    /// Makes the timecycle modifier `name_hash` set only `entries` (until
+    /// [`Game::restore_timecycle_modifier`]): applying it then changes just those variables. Only
+    /// one modifier at a time is changed. [`Error::NotFound`] if the game has no such modifier.
+    pub fn swap_timecycle_modifier(&self, name_hash: u32, entries: &'static [zrox_rt::engine::files::TcEntry]) -> Result<()> {
+        if zrox_rt::engine::files::timecycle_swap_modifier(name_hash, entries) { Ok(()) } else { Err(Error::NotFound) }
+    }
+
+    /// Puts back the variables of the modifier [`Game::swap_timecycle_modifier`] changed.
+    pub fn restore_timecycle_modifier(&self) {
+        zrox_rt::engine::files::timecycle_restore_modifier();
+    }
+
+    /// The index the game gives the modifier with this name hash, if defined.
+    pub fn timecycle_modifier_index_of_hash(&self, hash: u32) -> Option<u32> {
+        f::timecycle_modifier_index(hash)
+    }
+
+    /// Switches the game's vignette (the darkening of the screen edges) off (`false`) or back on.
+    pub fn set_vignette(&self, on: bool) -> Result<()> {
+        zrox_rt::postfx_guard::set_vignette_off(!on).map_err(|_| Error::Refused("couldn't hook the post-effects"))
+    }
+
+    /// How many times the game's post-effects setup ran through the vignette switch, and the
+    /// vignette strengths it last found while switched off (the timecycle's, then the override's).
+    pub fn vignette_seen(&self) -> (usize, f32, f32) {
+        zrox_rt::postfx_guard::seen()
     }
 
     /// Removes the applied timecycle modifier.

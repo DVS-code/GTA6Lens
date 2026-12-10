@@ -451,6 +451,11 @@ impl<'r> Game<'r> {
     /// Shows a short message on screen, the way the game shows its own hints; it stays up for a
     /// time that follows its length.
     pub fn notify(&self, text: &str) -> Result<()> {
+        // The game shows its messages under the menu: while the menu is open, above it instead.
+        if crate::menu::is_open() {
+            crate::menu::post_notice(text);
+            return Ok(());
+        }
         if engine::show_text(text) {
             Ok(())
         } else {

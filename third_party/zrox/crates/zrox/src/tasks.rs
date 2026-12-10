@@ -331,8 +331,12 @@ impl Ped<'_> {
 
     /// Gets out of `vehicle`.
     pub fn leave_vehicle(&self, vehicle: &Vehicle<'_>) -> Result<Task> {
+        self.leave_vehicle_with(vehicle, 0)
+    }
+
+    fn leave_vehicle_with(&self, vehicle: &Vehicle<'_>, flags: u32) -> Result<Task> {
         let mut a = Args::new();
-        a.handle(self.handle()?).handle(vehicle.handle()?).u32(0).i32(-1);
+        a.handle(self.handle()?).handle(vehicle.handle()?).u32(flags).i32(-1);
         call(&g::TASK_LEAVE_VEHICLE, &a);
         self.task(TaskKind::LEAVE_VEHICLE)
     }

@@ -171,6 +171,43 @@ impl Page {
     }
 }
 
+/// Whether the menu was open at the last tick (for watches that read the controller).
+pub static OPEN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Whether the menu is open.
+pub fn is_open() -> bool {
+    OPEN.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// A message shown above the open menu (the game's own message spot is under the menu), and
+/// until when (ms).
+static NOTICE: zrox_rt::sys::Mutex<Option<(String, u64)>> = zrox_rt::sys::Mutex::new(None);
+/// How long a message stays above the menu.
+const NOTICE_MS: u64 = 3500;
+
+/// Shows `text` above the open menu for a few seconds.
+pub(crate) fn post_notice(text: &str) {
+    *NOTICE.lock() = Some((text.into(), zrox_rt::sys::now_ms() + NOTICE_MS));
+}
+
+/// The message still due (taken), for showing it the game's way once the menu has closed.
+pub(crate) fn take_notice(now: u64) -> Option<String> {
+    NOTICE.lock().take().filter(|(_, until)| now < *until).map(|(text, _)| text)
+}
+
+/// The message to show above the menu now, if any.
+pub(crate) fn notice(now: u64) -> Option<String> {
+    let mut n = NOTICE.lock();
+    match &*n {
+        Some((text, until)) if now < *until => Some(text.clone()),
+        Some(_) => {
+            *n = None;
+            None
+        }
+        None => None,
+    }
+}
+
 /// What the player chose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -234,6 +271,12 @@ impl Menu {
 
     pub fn page_mut(&mut self) -> Option<&mut Page> {
         self.pages.last_mut()
+    }
+
+    /// The open page with this id nearest the top (the shown page or one under it), to update a
+    /// row that a later page changed.
+    pub fn open_page_mut(&mut self, id: u32) -> Option<&mut Page> {
+        self.pages.iter_mut().rev().find(|p| p.id == id)
     }
 
     /// Applies one input.

@@ -268,6 +268,23 @@ impl Camera {
         }
     }
 
+    /// Like [`Camera::glide_offsets`], but eased frame by frame: the game draws more frames than a
+    /// mod gets updates, so offsets set at each update move the camera in steps. Here a hook on the
+    /// game's camera update moves it a little every frame towards the latest offsets (one update
+    /// behind). Falls back to [`Camera::glide_offsets`] if that hook can't go in.
+    pub fn glide_offsets_smooth(self, attach: Vec3, look: Vec3) -> Result<()> {
+        if zrox_rt::cam_smooth::glide(self.0, [attach.x, attach.y, attach.z], [look.x, look.y, look.z]) {
+            Ok(())
+        } else {
+            Err(Error::Refused("the camera isn't riding on anything"))
+        }
+    }
+
+    /// Stops the frame-by-frame easing of [`Camera::glide_offsets_smooth`].
+    pub fn stop_gliding() {
+        zrox_rt::cam_smooth::stop();
+    }
+
     /// Frees the camera from what it rides on.
     pub fn detach(self) -> Result<()> {
         self.call(&cmd::DETACH_CAM, |_| {}, 0).map(drop)

@@ -39,6 +39,8 @@ pub mod math;
 pub mod script;
 pub mod script_tick;
 pub mod cam_guard;
+pub mod cam_smooth;
+pub mod postfx_guard;
 pub mod sys;
 pub mod ui;
 pub mod win32;

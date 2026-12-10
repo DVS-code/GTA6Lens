@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 use zrox_layout::game::{self as g, data_file as df, device_relative as dr, mount};
 use zrox_layout::Site;
 
-use super::rd;
+use super::{plausible, rd, wr};
 use crate::link::game_addr;
 
 /// A NUL-terminated copy of `s`, or `None` if it holds a NUL or is longer than `max` bytes.
@@ -242,6 +242,66 @@ impl DataFile {
     /// Asks its type's loader to take the file's contents out again.
     pub fn unload(&self) {
         game_fn!(g::DATA_FILE_UNLOAD, fn(*const u8))(self.ptr());
+    }
+}
+
+/// One variable a timecycle modifier sets: the variable's id, its value, and a second value the
+/// game keeps beside it (0 in a mod's own entries).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TcEntry {
+    pub id: u32,
+    pub value: f32,
+    pub second: f32,
+}
+
+/// A modifier whose variables were swapped for a mod's own: the modifier, and its own count and
+/// entries to put back.
+static SWAPPED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static SWAPPED_COUNT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static SWAPPED_ENTRIES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// The modifier object with this name hash (namespace 0), or 0.
+pub fn timecycle_modifier_object(name_hash: u32) -> usize {
+    let m = game_fn!(g::TIMECYCLE_MODIFIER_FIND, fn(usize, u32) -> usize)(game_addr(g::TIMECYCLE_MODIFIERS), name_hash);
+    if plausible(m) { m } else { 0 }
+}
+
+/// Makes the modifier `name_hash` set only `entries` (until [`timecycle_restore_modifier`]), so
+/// applying it changes just those variables. One modifier at a time: a second call first puts the
+/// previous one back. `entries` must stay valid while swapped in (a `static`). `false` if the
+/// game has no such modifier.
+pub fn timecycle_swap_modifier(name_hash: u32, entries: &'static [TcEntry]) -> bool {
+    let m = timecycle_modifier_object(name_hash);
+    if m == 0 || entries.is_empty() {
+        return false;
+    }
+    let current = SWAPPED.load(core::sync::atomic::Ordering::Acquire);
+    if current != 0 && current != m {
+        timecycle_restore_modifier();
+    }
+    // SAFETY: a live modifier object (the game keeps them while its files are loaded); fields of it.
+    unsafe {
+        if SWAPPED.load(core::sync::atomic::Ordering::Acquire) != m {
+            SWAPPED_COUNT.store(rd::<u32>(m + g::TC_MOD_COUNT), core::sync::atomic::Ordering::Release);
+            SWAPPED_ENTRIES.store(rd::<usize>(m + g::TC_MOD_ENTRIES), core::sync::atomic::Ordering::Release);
+            SWAPPED.store(m, core::sync::atomic::Ordering::Release);
+        }
+        wr::<usize>(m + g::TC_MOD_ENTRIES, entries.as_ptr() as usize);
+        wr::<u32>(m + g::TC_MOD_COUNT, entries.len() as u32);
+    }
+    true
+}
+
+/// Puts back the variables of the modifier [`timecycle_swap_modifier`] changed.
+pub fn timecycle_restore_modifier() {
+    let m = SWAPPED.swap(0, core::sync::atomic::Ordering::AcqRel);
+    if m != 0 {
+        // SAFETY: the modifier swapped before; its own count and entries pointer go back.
+        unsafe {
+            wr::<usize>(m + g::TC_MOD_ENTRIES, SWAPPED_ENTRIES.load(core::sync::atomic::Ordering::Acquire));
+            wr::<u32>(m + g::TC_MOD_COUNT, SWAPPED_COUNT.load(core::sync::atomic::Ordering::Acquire));
+        }
     }
 }
 

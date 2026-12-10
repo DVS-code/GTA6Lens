@@ -160,6 +160,33 @@ pub unsafe fn set_entity_heading(ent: usize, h: f32) -> bool {
     true
 }
 
+/// Gives an entity a full orientation (pitch and roll, not only heading).
+///
+/// `SetHeading` rebuilds an upright matrix, so it flattens pitch and roll every call. This runs
+/// `SetHeading` first (so the game updates its world matrix and notifies physics and the wheels of
+/// the reorientation), then overwrites the three matrix rows with the full target basis, which is
+/// what [`basis`] reads back. Returns `false` (nothing done) if the entity's `SetHeading` virtual
+/// is not one Z-ROX knows.
+///
+/// `right`, `forward` and `up` should be an orthonormal right-handed basis in world axes.
+///
+/// # Safety
+/// `ent` must be a live entity.
+pub unsafe fn set_entity_basis(ent: usize, right: Vec3, forward: Vec3, up: Vec3) -> bool {
+    if !set_entity_heading(ent, math::heading_of(forward)) {
+        return false;
+    }
+    let row = |off: usize, v: Vec3| {
+        wr::<f32>(ent + off, v.x);
+        wr::<f32>(ent + off + 4, v.y);
+        wr::<f32>(ent + off + 8, v.z);
+    };
+    row(entity::RIGHT, right);
+    row(entity::FORWARD, forward);
+    row(entity::UP, up);
+    true
+}
+
 /// Turns a ped through its own `SetHeading` virtual.
 ///
 /// # Safety
@@ -683,7 +710,7 @@ pub unsafe fn fix_vehicle_looks_with(veh: usize, parts: bool) -> bool {
     true
 }
 
-/// A number that changes whenever the vehicle takes damage: its health and its parts' state.
+/// A fingerprint of the vehicle's body health and its parts' state.
 ///
 /// # Safety
 /// `veh` must be a live `CVehicle`.
@@ -691,9 +718,9 @@ pub unsafe fn vehicle_damage_mark(veh: usize) -> u64 {
     let id = entity_id(veh);
     let mut mark: u64 = 0xcbf2_9ce4_8422_2325;
     let mut mix = |v: u32| mark = (mark ^ v as u64).wrapping_mul(0x100_0000_01b3);
-    if let Some(h) = health_values(veh) {
-        mix(h.current.to_bits());
-    }
+    // The engine reads body health for vehicles; health_values requires a CPed.
+    let (body_health, _) = health_and_max(veh);
+    mix(body_health.to_bits());
     let parts = game_fn!(g::VEHICLE_PART_HEALTH, fn(u32) -> usize)(id);
     if parts != 0 {
         let count = rd::<u32>(parts + g::VEH_PARTS_COUNT) as usize;
@@ -1133,6 +1160,39 @@ pub fn vehicle_models() -> Vec<VehicleModelEntry> {
             })
         })
         .collect()
+}
+
+/// The vehicle type in a vehicle model (0 car, 1 plane, 2 quad, 5 helicopter, 6 blimp, 7 bike,
+/// 8 bicycle, 9 boat, 10 canoe, 11 rowing boat, 12-14 train; Menyoo DX12's `model_info_veh_type`).
+pub const VEHICLE_MODEL_TYPE: usize = 0x1DC;
+
+/// Every vehicle model's hash, type ([`VEHICLE_MODEL_TYPE`]) and class (the game's `VC_*` order:
+/// 0 compact, 1 sedan, 2 SUV, 3 coupe, 4 muscle, 5 sports classic, 6 sports, 7 super,
+/// 8 motorcycle, 9 off-road, 10 industrial, 11 utility, 12 van, 13 cycle, 14 boat,
+/// 15 helicopter, 16 plane, 17 service, 18 emergency, 19 military, 20 commercial, 21 rail,
+/// 23 cart, 29 pickup; others unnamed), and where the class was found (`None`: not found, every
+/// class is then 255).
+///
+/// The class's place in the model isn't known for this build, so it is found the first time: the
+/// byte that reads 15 for every helicopter, 16 for every plane, 14 for boats and 13 for bicycles
+/// (their classes), and varies across cars.
+pub fn vehicle_kinds() -> (Option<usize>, Vec<(u64, u8, u8)>) {
+    let mis: Vec<usize> = Pool::VehicleModels
+        .live()
+        .into_iter()
+        .filter(|&mi| unsafe { rd::<u8>(mi + archetype::MODEL_TYPE) & archetype::MODEL_TYPE_MASK == archetype::TYPE_VEHICLE })
+        .collect();
+    let list = mis
+        .iter()
+        .map(|&mi| unsafe {
+            (
+                rd::<u64>(mi + archetype::MODEL_HASH),
+                rd::<u8>(mi + VEHICLE_MODEL_TYPE),
+                rd::<u8>(mi + g::VEHICLE_MODEL_CLASS) & g::VEHICLE_MODEL_CLASS_MASK,
+            )
+        })
+        .collect();
+    (Some(g::VEHICLE_MODEL_CLASS), list)
 }
 
 /// The text for a label in the player's language, or `None` if no loaded text block has it.
@@ -1789,8 +1849,24 @@ pub fn weapon_items() -> Vec<WeaponEntry> {
             if info == 0 {
                 continue;
             }
-            let data = rd::<usize>(info + g::WEAPON_INFO_DATA);
-            let group = if data == 0 { 0 } else { rd::<u32>(data + g::WEAPON_DATA_GROUP) };
+            // The group sits next to the carry kind, in the data of the weapon's shared info
+            // (`*(info + WEAPON_INFO_WEAPON)`, as `Inventory_HasCarryRoom` reads it). The info's
+            // own data is the fallback, for any weapon whose shared info has no known group.
+            let group_at = |w: usize| -> u32 {
+                if w == 0 {
+                    return 0;
+                }
+                let data = rd::<usize>(w + g::WEAPON_INFO_DATA);
+                if data == 0 { 0 } else { rd::<u32>(data + g::WEAPON_DATA_GROUP) }
+            };
+            let known = |h: u32| g::WEAPON_GROUPS.iter().any(|&(k, _)| k == h);
+            let shared = group_at(rd::<usize>(info + g::WEAPON_INFO_WEAPON));
+            let group = if known(shared) {
+                shared
+            } else {
+                let own = group_at(info);
+                if known(own) { own } else { shared }
+            };
             let mut name_label = hash;
             label(hash, &mut name_label, 0);
             out.push(WeaponEntry { hash, name_label, group });
@@ -2334,6 +2410,7 @@ pub fn cheat_spawn_vehicle(model_hash: u64) {
     game_fn!(g::CHEAT_SPAWN_VEHICLE, fn(u64))(model_hash);
 }
 
+pub mod extra;
 pub mod files;
 pub mod fire;
 

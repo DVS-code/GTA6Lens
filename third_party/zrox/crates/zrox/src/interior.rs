@@ -23,6 +23,11 @@ use crate::{Error, Game, Result};
 pub struct Interior(u32);
 
 impl Interior {
+    /// Wraps a game interior handle (as [`Entity::interior`](crate::Entity::interior) returns it).
+    pub fn from_id(id: u32) -> Self {
+        Interior(id)
+    }
+
     /// The game's handle for the interior.
     pub fn id(self) -> u32 {
         self.0
