@@ -239,7 +239,7 @@ class HorizonServer:
                  "a cutscene is playing": "a cutscene is playing",
                  "not in a vehicle": "get in a vehicle for Car View",
                  "the game has no free camera": "the game's camera is busy",
-                 "a mission camera is on screen": "a mission or another mod has the camera"}
+                 "a mission camera is on screen": "a mission or the game has the camera (just loaded in? drive or walk a little)"}
 
     def camera_wait(self) -> str | None:
         """What the camera mod is waiting for while the phone drives, or None."""

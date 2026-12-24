@@ -176,6 +176,12 @@ class Places:
         return p
 
 
+# what the camera mod waits for (camlink.REASONS), in the user's words
+WAITS = {3: "Load into story mode first",
+         4: "A cutscene is playing: the scene's camera comes after it",
+         7: "A mission or the game has the camera. Just loaded in? Drive or walk a little"}
+
+
 class Director:
     def __init__(self, get_link, autosave=True):
         self._get_link = get_link
@@ -185,6 +191,7 @@ class Director:
         self.file = None                  # where the scene is saved
         self.dirty = False
         self.message = ""
+        self._waits = None                # since when the game keeps its own camera
         self.playhead = 0.0
         self.playing = False
         self.loop = False
@@ -224,6 +231,17 @@ class Director:
         if link is None or link.lost or not link.module_alive():
             return None
         return link
+
+    def waiting(self) -> str:
+        """Why the scene's camera isn't on screen though it should be, or ""."""
+        link = self._link()
+        g = link.game if link is not None and self.driving else None
+        if g is None or g.state != 2 or g.reason not in WAITS:
+            self._waits = None
+            return ""
+        now = time.monotonic()
+        self._waits = self._waits or now
+        return WAITS[g.reason] if now - self._waits > 0.6 else ""      # not for the moment a change takes
 
     def say(self, text):
         self.message = text

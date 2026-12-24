@@ -23,6 +23,8 @@
   the Camera page turns it off. Both run, whichever came first.
 - Runs beside other Z-ROX mods when they were loaded first.
 - The camera comes back by itself after the PC stalled for a moment.
+- The Synthesizer and the phone say why the camera waits, for example right after
+  loading in, when the game holds its own camera until you drive or walk.
 - Neither mod writes a log into the game folder.
 - Finds the game when it runs under larp.
 - Camera mod: shared block version 3 (the scene, and what the camera sees).

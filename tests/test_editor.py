@@ -255,6 +255,21 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(len(shelf.model.rows), 1)
         self.assertIn("elsewhere", shelf.count.text())
 
+    def test_says_why_the_game_keeps_its_camera(self):
+        self.look_from(3.0)
+        self.page.key()
+        self.d.show()
+        self.go(100)
+        self.assertEqual(self.d.waiting(), "")
+        self.game.block.state, self.game.block.reason = 2, 7
+        self.go(100)
+        self.assertEqual(self.d.waiting(), "")                    # a change takes a moment
+        self.go(700)
+        self.assertIn("Drive or walk", self.page.preview._status())
+        self.game.block.state, self.game.block.reason = 1, 0
+        self.go(50)
+        self.assertEqual(self.d.waiting(), "")
+
     def test_every_car_spot_makes_a_shot(self):
         car = self.page.library.car
         self.assertEqual(set(car.SPOTS), set(director.SEATS) | set(director.MOUNTS))

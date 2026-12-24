@@ -203,6 +203,8 @@ class Preview(QWidget):
         if d.take is not None:
             return f"● Recording {'your drive' if d.take['kind'] == 'vehicle' else 'your walk'}  " \
                    f"{clock(time.perf_counter() - d.take['t0'])}"
+        if wait := d.waiting():
+            return wait
         if d.free is not None:
             return f"Flying  {d.speed:g} m/s  {d.free['fov']:.0f}°   K keeps this view"
         return ""

@@ -50,7 +50,8 @@ SET UP
 USE IT
 1. Start GTA VI through Larp-More-Better, larp or darner, or press Launch
    game. It finds them once the game has run with GTA6Lens open.
-   Load into story mode. Only the game window is captured, never your
+   Load into story mode and drive or walk a little: until then the game
+   holds its own camera. Only the game window is captured, never your
    desktop.
 2. Press Start. A QR code appears. GTA6Lens loads its camera mod into the
    running game and takes the camera once you're in story mode, and
