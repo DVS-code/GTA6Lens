@@ -24,7 +24,7 @@ datas = [
     (str(ROOT / "vendor" / "companion" / "gta6lens-inject.exe"), "vendor/companion"),
 ]
 
-# The bundled trainer (VITrainer), when build-native.bat made it: its source isn't in the public repository.
+# The bundled trainer (VITrainer), when build-native.bat made it from trainer\.
 for name in ("vitrainer.dll", "VITrainer.toml", "vitrainer-pictures.exe", "VITRAINER-LICENSE.txt",
              "VITRAINER-LICENSE-catalog-and-themes.txt"):
     if (ROOT / "vendor" / "companion" / name).is_file():

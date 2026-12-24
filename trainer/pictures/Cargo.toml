@@ -1,0 +1,16 @@
+[package]
+name = "vitrainer-pictures"
+description = "Makes the vehicle and weapon pictures VITrainer's menu shows, from the player's own game files."
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "vitrainer-pictures"
+path = "src/main.rs"
+
+[dependencies]
+zrox-layout = { path = "../crates/zrox-layout" }
+zrox-rt = { path = "../crates/zrox-rt" }
+zlib-rs = { version = "0.6", default-features = false, features = ["std"] }

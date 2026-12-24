@@ -73,7 +73,7 @@ Problems? Run `Self-Test.bat` with GTA6Lens open and send the report.
 | iPhone app | `ios/` | The same page in a web view, plus ARKit position tracking. |
 | Camera mod | `mod/` | `gta6lens_cam.dll`, a [Z-ROX](third_party/vitrainer) mod (Rust, `no_std`). Once per game tick it shows a script camera at the phone's pose: in the world (Freecam) or attached to your vehicle (Car View). It puts the Synthesizer's props, people and cars into the world, and publishes the gameplay camera, the camera on screen, the player and the vehicle for the app. |
 | Loader | `injector/` | `gta6lens-inject.exe`, a fork of Z-ROX's injector. It links the camera mod into the running game in memory, and nothing on disk changes. It checks the game build first, and it runs beside another Z-ROX mod that was loaded before it. |
-| Trainer | `gta6lens/trainer.py` | Loads the bundled VITrainer (by Mercy) beside the camera, with a switch on the Camera page. Only in builds that carry it: its source isn't in this repository. |
+| Trainer | `gta6lens/trainer.py` | Loads the bundled VITrainer (by Mercy) beside the camera, with a switch on the Camera page. Its source is in `trainer/`. |
 
 The app and the mod talk through a 64 KiB block at a fixed address in the
 game process. The app writes timed camera poses under a seqlock. The mod
@@ -90,11 +90,10 @@ py -3.12 run.py
 ```
 
 - `fetch-runtimes.ps1` downloads FFmpeg and MediaMTX into `vendor\`.
-- `build-native.bat` builds the camera mod and its loader into
+- `build-native.bat` builds the camera mod, its loader and the trainer into
   `vendor\companion\` (they aren't in the repository). It needs Rust
-  (`x86_64-pc-windows-msvc`) and the Visual Studio Build Tools. With a
-  `trainer\` folder (VITrainer's source) it builds the trainer too; without
-  it, GTA6Lens works the same and has no trainer.
+  (`x86_64-pc-windows-msvc`) and the Visual Studio Build Tools. Without the
+  `trainer\` folder GTA6Lens works the same and has no trainer.
 
 Check that the mod links with your game file. This works without the game
 running:

@@ -1,6 +1,6 @@
 @echo off
 rem Builds GTA6Lens's camera mod and its loader, then copies them into vendor\companion.
-rem With the trainer\ folder there (VITrainer's source, not in the public repository) it builds the trainer too.
+rem Then the bundled trainer (VITrainer's source, in trainer\). Without that folder GTA6Lens has no trainer.
 rem Needs Rust (x86_64-pc-windows-msvc) and the Visual Studio Build Tools.
 setlocal
 cd /d "%~dp0"
