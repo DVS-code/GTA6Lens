@@ -3,4 +3,4 @@
 """GTA6Lens -- turn a phone browser into a tracked camera inside Grand Theft
 Auto VI (on PC through darner), with live view and recording.
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"

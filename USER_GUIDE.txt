@@ -1,4 +1,4 @@
-GTA6Lens 0.1.0
+GTA6Lens 0.2.0
 ==============
 
 Use your phone as a hand-held camera inside Grand Theft Auto VI. The game

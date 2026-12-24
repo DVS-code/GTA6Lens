@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - **New Synthesizer**, rebuilt from scratch: an editor with a live picture of
   the game and a timeline.
@@ -22,6 +22,8 @@
 - **VITrainer by Mercy is bundled**: it loads together with the camera, and a switch on
   the Camera page turns it off. Both run, whichever came first.
 - Runs beside other Z-ROX mods when they were loaded first.
+- The camera comes back by itself after the PC stalled for a moment.
+- Neither mod writes a log into the game folder.
 - Finds the game when it runs under larp.
 - Camera mod: shared block version 3 (the scene, and what the camera sees).
   Built on the Z-ROX 0.2.7 that VITrainer 1.0 carries.
