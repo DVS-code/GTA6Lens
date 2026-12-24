@@ -43,6 +43,11 @@ def _camera_mod():
     return companion.check_mod()
 
 
+def _trainer():
+    from . import trainer
+    return trainer.check()
+
+
 def _web_server():
     from . import server
 
@@ -219,6 +224,7 @@ def run() -> int:
     _check(results, "Network type", _network_profile)
     _check(results, "Firewall", _firewall)
     _check(results, "Camera mod", _camera_mod)
+    _check(results, "Trainer", _trainer)
 
     lines = [f"GTA6Lens {__version__} self-test  {time.strftime('%Y-%m-%d %H:%M:%S')}",
              f"Windows {platform.version()}  Python {platform.python_version()}", ""]

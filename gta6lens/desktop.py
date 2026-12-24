@@ -51,6 +51,7 @@ DISPLAY = "'Segoe UI Variable Display','Segoe UI',sans-serif"
 MONO = "'Cascadia Mono',Consolas,monospace"
 
 QR_TILE = 212
+PAGE_MARGINS = (40, 34, 40, 28)
 
 
 def qr_pixmap(data: str, size: int = QR_TILE - 24) -> QPixmap:
@@ -168,12 +169,13 @@ class StatusPoller:
         while not self._stop.is_set():
             try:
                 gs = self.orch.game_status()
+                tr = self.orch.trainer_status(gs["pid"])
                 st = None
                 if self.orch.running:
                     self.orch.refresh_companion()
                     st = self.orch.status()
                 with self._lock:
-                    self._snap = {"game": gs, "status": st, "running": self.orch.running}
+                    self._snap = {"game": gs, "status": st, "trainer": tr, "running": self.orch.running}
             except Exception:
                 pass
             self._wake.wait(1.0)
@@ -267,16 +269,11 @@ class MainWindow(QWidget):
         sl.addWidget(ver)
         root.addWidget(side)
 
-        main = QWidget(); ml = QVBoxLayout(main); ml.setContentsMargins(40, 34, 40, 28)
+        main = QWidget(); ml = self._mainBox = QVBoxLayout(main); ml.setContentsMargins(*PAGE_MARGINS)
         self.pages.addWidget(self._build_dashboard())
-        from .studio_ui import SynthPage
-        self.synthPage = SynthPage(self.orch.studio)
-        # in a scroll area: the timeline wants a wide window, the other pages don't
-        synthScroll = QScrollArea(); synthScroll.setWidgetResizable(True)
-        synthScroll.setFrameShape(QFrame.NoFrame); synthScroll.setWidget(self.synthPage)
-        synthScroll.setStyleSheet("QScrollArea{background:transparent;}" + _scroll_css())
-        synthScroll.viewport().setStyleSheet("background:transparent;")
-        self.pages.addWidget(synthScroll)
+        from .editor_ui import EditorPage
+        self.synthPage = EditorPage(self.orch.director, self.orch.exporter, self._synth_connect, self._synth_state)
+        self.pages.addWidget(self.synthPage)
         self.pages.addWidget(self._build_editor())
         self.pages.addWidget(self._build_help())
         ml.addWidget(self.pages)
@@ -302,6 +299,14 @@ class MainWindow(QWidget):
         self.rowPhone = StatusRow("Phone")
         for r in (self.rowGame, self.rowCompanion, self.rowLive, self.rowPhone):
             rows.addWidget(r)
+        from . import trainer
+        from .widgets import Switch
+        self.rowTrainer = StatusRow("Trainer")
+        self.trainerSwitch = Switch(trainer.enabled(), f"Loads VITrainer by Mercy into the game together with the camera. Its menu: {trainer.MENU_KEYS}")
+        self.trainerSwitch.clicked.connect(self._on_trainer)
+        self.rowTrainer.layout().addWidget(self.trainerSwitch, 0, Qt.AlignVCenter)
+        self.rowTrainer.setVisible(trainer.available())
+        rows.addWidget(self.rowTrainer)
         left.addLayout(rows)
         left.addSpacing(34)
 
@@ -392,7 +397,7 @@ class MainWindow(QWidget):
 
         section("Get started", [
             (1, "Start GTA VI",
-             "Use Launch game (it opens darner from your game folder) or start it yourself, and "
+             "Use Launch game (Larp-More-Better or darner) or start it yourself, and "
              "load into story mode. Only the game window is captured, never your desktop."),
             (2, "Press Start",
              "GTA6Lens starts the live view, shows a QR code and loads its camera mod into the "
@@ -414,6 +419,22 @@ class MainWindow(QWidget):
             (4, "Record", "The record button films on this PC with the game's sound, cropped to "
                           "exactly what the phone shows."),
         ])
+        section("Synthesizer", [
+            (1, "Make a camera move", "Open Synthesizer and press Connect. Drag the picture to look, fly with "
+                                      "W A S D, press K to keep a view. Fly on, press K again, then Space."),
+            (2, "Add to it", "Click a spot on the car, or pick a prop, person or car and press Add. "
+                             "Record a drive makes your own driving part of the scene."),
+            (3, "Export", "A video with sound, a frame-by-frame smooth video, or a 360° video with sound. "
+                          "Keep the game open and don't minimise it."),
+        ])
+        from . import trainer
+        if trainer.available():
+            section("Trainer", [
+                (1, "Open the menu", f"VITrainer by Mercy comes with GTA6Lens and loads together with the camera. In the "
+                                     f"game press {trainer.MENU_KEYS}."),
+                (2, "Switch it off", "The switch is on the Camera page. A trainer that is already in the game stays "
+                                     "until the game closes."),
+            ])
         section("If something's off", [
             (1, "The phone can't open the link",
              "Same Wi-Fi, the network set to Private, and GTA6Lens allowed through Windows "
@@ -422,13 +443,14 @@ class MainWindow(QWidget):
             (3, "The camera won't take",
              "Load into story mode (not a menu or loading screen) and press Take camera. "
              "GTA6Lens works with GTA VI 1.0.2.1."),
-            (4, "Another mod menu is running",
-             "GTA6Lens and other Z-ROX mods (like VITrainer) can't share a game session yet. "
-             "Restart the game and start GTA6Lens first."),
+            (4, "The camera stopped after you started VITrainer yourself",
+             "VITrainer's own launcher takes the camera's place in the game. Restart the game, and use "
+             "the trainer that comes with GTA6Lens."),
             (5, "The camera hands back on its own",
              "Cutscenes and phone calls take the screen; it comes back when they end."),
         ])
         wrap.addStretch(1)
+        inner.setMaximumWidth(760)              # lines stay readable in a wide window
         scroll.setWidget(inner)
         return scroll
 
@@ -592,21 +614,52 @@ class MainWindow(QWidget):
     # ------------------------------------------------------------ actions
     def _on_page(self, idx):
         self.pages.setCurrentIndex(idx)
-        if idx == 1:
-            # the timeline wants room
-            if self.width() < 1340 or self.height() < 660:
-                self.resize(max(self.width(), 1340), max(self.height(), 660))
-            self.synthPage.setFocus()
+        # the Synthesizer fills the window; it wants a big one
+        self._mainBox.setContentsMargins(*((0, 0, 0, 0) if idx == 1 else PAGE_MARGINS))
+        if idx == 1 and not self.isMaximized():
+            room = self.screen().availableGeometry()
+            width, height = min(1500, room.width() - 40), min(900, room.height() - 60)
+            if self.width() < width or self.height() < height:
+                self.resize(max(self.width(), width), max(self.height(), height))
+                at = self.frameGeometry()
+                at.moveLeft(max(room.left(), min(at.left(), room.right() - at.width())))
+                at.moveTop(max(room.top(), min(at.top(), room.bottom() - at.height())))
+                self.move(at.topLeft())
         if idx == 2:
             self._load_recordings()
+
+    def _synth_connect(self):
+        """The Synthesizer's Connect button: whatever is missing, next step."""
+        snap = self.poller.snapshot()
+        if snap and not snap["game"]["running"]:
+            self._on_launch_game()
+        elif not self.orch.running:
+            self._on_start_stop()
+        else:
+            self._on_attach()
+
+    def _synth_state(self):
+        """(connected, what to do, whether the button helps) for the Synthesizer."""
+        link, snap = self.orch.link, self.poller.snapshot()
+        if link is not None and not link.lost:
+            if not link.scene_supported:
+                return False, "The game still runs an older camera mod. Restart the game once.", False
+            return True, "", False
+        if snap is None:
+            return False, "Looking for the game…", False
+        if not snap["game"]["running"]:
+            return False, "Start GTA VI to see and film your scene here. You can edit without it.", snap["game"]["installed"]
+        if self._busy or self._attaching:
+            return False, "Connecting to the game…", False
+        return False, "GTA VI is running. Connect to see and film your scene here.", True
 
     def _on_launch_game(self):
         self.launchBtn.setEnabled(False)
         if self.orch.launch_game():
-            self.hint.setText("Starting GTA VI… pick your profile in darner's window, then load "
-                              "into story mode.")
+            self.hint.setText("Starting GTA VI… load into story mode when it's up.")
         else:
-            self.hint.setText("Couldn't start the game: darner.exe wasn't found in the game folder.")
+            self.hint.setText("Couldn't find Larp or darner to start the game with. Start it yourself: "
+                              "GTA6Lens finds it once it runs.")
 
     def _on_attach(self):
         if self._attaching:
@@ -616,6 +669,29 @@ class MainWindow(QWidget):
         self.hint.setText("Taking the camera…")
         self._run_bg(lambda: self.orch.attach_companion(progress=self.attachProgress.emit),
                      self._attach_done)
+
+    def _on_trainer(self, on):
+        self.trainerSwitch.setEnabled(False)
+
+        def done(_):
+            self.trainerSwitch.setEnabled(True)
+            self.poller.poke()
+        self._run_bg(lambda: self.orch.set_trainer(on), done)
+
+    def _show_trainer(self, tr, game_on, session_on):
+        state, on = tr["state"], tr["enabled"]
+        if self.trainerSwitch.isEnabled() and self.trainerSwitch.isChecked() != on:
+            self.trainerSwitch.setChecked(on)
+        if state == "running":
+            self.rowTrainer.set(True, "F4 opens its menu" if on else "off after a restart")
+        elif tr["error"] and on:
+            self.rowTrainer.set(False, tr["error"])
+        elif state == "waiting":
+            self.rowTrainer.set(False, "starts in story mode" if on else "off after a restart", warn=True)
+        elif on:
+            self.rowTrainer.set(None, "loads with the camera" if session_on or not game_on else "loads on Start")
+        else:
+            self.rowTrainer.set(None, "off")
 
     AUTO_RETRY_SECONDS = 15
     AUTO_MAX_TRIES = 80              # ~20 minutes of menus / loading per game launch
@@ -750,6 +826,7 @@ class MainWindow(QWidget):
         else:
             self.rowGame.set(False, "game folder not found")
         self.launchBtn.setEnabled(gs["installed"] and not gs["running"])
+        self._show_trainer(snap["trainer"], gs["running"], running)
 
         if not self._busy and self.startBtn.text() != ("Stop" if running else "Start"):
             self.startBtn.setText("Stop" if running else "Start")
@@ -904,7 +981,9 @@ def run():
     win.resize(880, 470)
     win.show()
     code = app.exec()
-    orch.studio.close()
+    orch.exporter.cancel()
+    orch.exporter.join(5)
+    orch.director.close()
     orch.stop()
     sys.exit(code)
 

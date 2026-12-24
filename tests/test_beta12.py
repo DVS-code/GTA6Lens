@@ -130,8 +130,8 @@ class AttachRetryTests(unittest.TestCase):
         retry = ("The camera mod is in the game and starts once you're in story mode "
                  "(not the main menu or a loading screen).")
         self.assertFalse(any(f in retry for f in final))
-        for message in ("Another Z-ROX mod (like VITrainer) is already in this game session, and "
-                        "loading GTA6Lens would switch it off.",
+        for message in ("Another Z-ROX mod is in this game session and there is no room "
+                        "beside it.",
                         "GTA VI 1.0.2.1 wasn't found in the running game.",
                         "The camera mod (gta6lens_cam.dll) or its loader is missing from this GTA6Lens."):
             self.assertTrue(any(f in message for f in final), message)

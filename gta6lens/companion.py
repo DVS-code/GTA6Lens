@@ -75,17 +75,22 @@ def _loaded_pids() -> dict:
         return {}
 
 
-def _mark_loaded(pid: int):
-    data = {k: v for k, v in _loaded_pids().items() if _pid_alive(int(k))}
-    data[str(pid)] = time.time()
+def _key(pid: int, what: str) -> str:
+    return str(pid) if what == "camera" else f"{pid}/{what}"
+
+
+def mark_loaded(pid: int, what: str = "camera"):
+    data = {k: v for k, v in _loaded_pids().items() if _pid_alive(int(k.partition("/")[0]))}
+    data[_key(pid, what)] = time.time()
     try:
         _loaded_file().write_text(json.dumps(data), encoding="utf-8")
     except OSError:
         pass
 
 
-def loaded_this_session(pid: int) -> bool:
-    return str(pid) in _loaded_pids()
+def loaded_this_session(pid: int, what: str = "camera") -> bool:
+    """This mod (the camera, or the trainer) was put into this game already."""
+    return _key(pid, what) in _loaded_pids()
 
 
 def _pid_alive(pid: int) -> bool:
@@ -120,9 +125,22 @@ def reconnect(pid: int):
         return None
 
 
-def run_injector(pid: int, game_file: Path, dll: Path, exe: Path) -> tuple[str, str]:
+def toml_text(value) -> str:
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def mod_settings(name: str, log: str, text: str = "", more: str = "") -> Path:
+    """Writes the settings a mod is loaded with. Its log goes into GTA6Lens's
+    data folder: without this, a Z-ROX mod writes one into the game folder."""
+    path = session_dir() / name
+    path.write_text(f"{text}\n[vitrainer]\nlog_file = false\nlog_path = {toml_text(config.data_dir() / log)}\n{more}",
+                    encoding="utf-8")
+    return path
+
+
+def run_injector(pid: int, game_file: Path, dll: Path, exe: Path, *more: str) -> tuple[str, str]:
     """(kind, message): kind is OK, BUSY, NOGAME or ERROR."""
-    cmd = [str(exe), "--mod", str(dll), "--game", str(game_file), "--pid", str(pid)]
+    cmd = [str(exe), "--mod", str(dll), "--game", str(game_file), "--pid", str(pid), *more]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, creationflags=_NOWIN)
     except (OSError, subprocess.SubprocessError) as e:
@@ -137,16 +155,16 @@ def run_injector(pid: int, game_file: Path, dll: Path, exe: Path) -> tuple[str, 
     return kind, message
 
 
-def check_mod(game_file: Path | None = None) -> tuple[bool, str]:
-    """Self-test: links the camera mod with the game file offline (no game needed)."""
-    dll, exe = default_dll_source(), injector()
+def check_mod(game_file: Path | None = None, dll: Path | None = None, more: tuple = ()) -> tuple[bool, str]:
+    """Self-test: links the camera mod (or another one: dll) with the game file offline (no game needed)."""
+    dll, exe = dll or default_dll_source(), injector()
     game_file = game_file or game.game_file()
     if not dll or not exe:
         return False, "the camera mod or its loader is missing from this GTA6Lens"
     if not game_file:
         return False, "the game folder wasn't found"
     try:
-        r = subprocess.run([str(exe), "--check", "--mod", str(dll), "--game", str(game_file)],
+        r = subprocess.run([str(exe), "--check", "--mod", str(dll), "--game", str(game_file), *more],
                            capture_output=True, text=True, timeout=60, creationflags=_NOWIN)
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
@@ -178,16 +196,19 @@ def attach(dll_source: str | Path | None = None, progress=lambda m: None) -> Att
         if not game_file:
             return stop("Couldn't find game_scarlett_master.exe next to the running game.")
         progress("Loading the camera mod into the game…")
-        kind, message = run_injector(pid, game_file, dll, exe)
+        try:
+            settings = ["--config", str(mod_settings("camera.toml", "GTA6Lens-mod.log"))]
+        except OSError:
+            settings = []
+        kind, message = run_injector(pid, game_file, dll, exe, *settings)
         if kind == "BUSY":
-            return stop("Another Z-ROX mod (like VITrainer) is already in this game session, and loading "
-                        "GTA6Lens would switch it off. Restart the game and press Take camera before "
-                        "starting the other mod.")
+            return stop("Another Z-ROX mod is in this game session and there is no room beside it. "
+                        "Restart the game and try again.")
         if kind == "NOGAME":
             return stop("GTA VI 1.0.2.1 wasn't found in the running game.")
         if kind != "OK":
             return stop(f"Loading the camera mod failed: {message}")
-        _mark_loaded(pid)
+        mark_loaded(pid)
 
     progress("Waiting for story mode…")
     until = time.monotonic() + 8.0

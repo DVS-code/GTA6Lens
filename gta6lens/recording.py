@@ -134,14 +134,16 @@ class Recorder:
         self.source = None                     # -> StreamController.recording_source()
         self.on_dedicated_failed = None        # called when that capture can't start
         self.dedicated = False                 # this recording has its own capture
+        self.epoch = 0.0                       # time.time() at the file's zero
         self._lock = threading.RLock()         # the phone, the window and the tidy-up
 
     def is_recording(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 
-    def start(self) -> bool:
+    def start(self, live=True) -> bool:
+        """live: the live view stands in when the recording's own capture can't start."""
         with self._lock:
-            return self._start()
+            return self._start(live=live)
 
     def stop(self) -> Path | None:
         with self._lock:
@@ -183,7 +185,7 @@ class Recorder:
                      "-pix_fmt", "yuv420p", "-b:v", str(min(bps, 20_000_000)), "-g", gop]
         return args, video
 
-    def _start(self, live_only=False) -> bool:
+    def _start(self, live_only=False, live=True) -> bool:
         """Record with PC audio. Standard copies the live stream (already
         cropped to the phone's view and encoded on the GPU, no second
         encode); High / Max use their own capture at a recording size,
@@ -203,6 +205,9 @@ class Recorder:
         if self.quality in RECORD_SIZES and dedicated is None and not live_only \
                 and self.on_dedicated_failed:
             self.on_dedicated_failed()         # the live stream carries the quality from now on
+        if dedicated is None and not live:
+            self.last_error = "The game's window can't be captured."
+            return False
         audio = _LoopbackAudio()
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "warning", "-y"]
         if dedicated is not None:
@@ -226,8 +231,8 @@ class Recorder:
         # Both inputs keep wall-clock timestamps (-copyts) and one shared
         # offset brings them to zero together, so sound stays in sync without
         # touching the copied video.
-        import time
-        cmd += ["-copyts", "-output_ts_offset", f"-{time.time():.6f}"]
+        self.epoch = time.time()                # the file's zero
+        cmd += ["-copyts", "-output_ts_offset", f"-{self.epoch:.6f}"]
         cmd += dedicated[1] if dedicated is not None else ["-c:v", "copy"]
         if audio.available:
             cmd += ["-af", "aresample=async=1000", "-c:a", "aac", "-b:a", "192k"]
@@ -256,6 +261,9 @@ class Recorder:
                 audio.close()
                 if self.on_dedicated_failed:
                     self.on_dedicated_failed()
+                if not live:
+                    self.last_error = "The game's window can't be captured."
+                    return False
                 return self._start(live_only=True)
         self.current_path = out
         self.last_error = None if audio.available else "no PC audio device"

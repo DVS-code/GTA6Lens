@@ -29,6 +29,8 @@
 
 extern crate alloc;
 
+mod scene;
+
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -44,8 +46,8 @@ zrox::register!(register);
 
 /// "G6LCAM01".
 pub const MAGIC: u64 = u64::from_le_bytes(*b"G6LCAM01");
-/// 2: the camera on screen ([`View`] at [`VIEW_AT`]), for the Synthesizer's keys.
-pub const VERSION: u32 = 2;
+/// 2: the camera on screen ([`View`] at [`VIEW_AT`]). 3: the [`scene`].
+pub const VERSION: u32 = 3;
 /// Where the block may go (the first that is free). Away from Z-ROX's bus and the title's memory.
 pub const ADDRESSES: [usize; 4] = [0x0000_4736_4C00_0000, 0x0000_4736_4D00_0000, 0x0000_4736_4E00_0000, 0x0000_4736_4F00_0000];
 /// The bytes committed (one allocation granule).
@@ -189,6 +191,8 @@ unsafe fn init_header(b: *mut Block, generation: u32) {
     write_volatile(addr_of_mut!((*b).generation), generation);
     write_volatile(addr_of_mut!((*b).state), ST_IDLE);
     write_volatile(addr_of_mut!((*b).active), 0);
+    // what an earlier copy of the mod was asked for is not ours to make
+    core::ptr::write_bytes((b as usize + scene::SCENE_AT) as *mut u8, 0, SIZE - scene::SCENE_AT);
     fence(Ordering::Release);
     write_volatile(addr_of_mut!((*b).magic), MAGIC);
 }
@@ -291,6 +295,17 @@ fn finite3(v: Vec3) -> bool {
     v.x.is_finite() && v.y.is_finite() && v.z.is_finite()
 }
 
+/// The right, forward, up of a camera's angles (yaw, then pitch, then roll).
+fn basis_of(r: Rotation) -> [Vec3; 3] {
+    let (sy, cy) = (libm::sinf(r.yaw), libm::cosf(r.yaw));
+    let (sp, cp) = (libm::sinf(r.pitch), libm::cosf(r.pitch));
+    let (sr, cr) = (libm::sinf(r.roll), libm::cosf(r.roll));
+    let f = Vec3::new(-sy * cp, cy * cp, sp);
+    let r0 = Vec3::new(cy, sy, 0.0);
+    let u0 = Vec3::new(sy * sp, -cy * sp, cp);
+    [r0 * cr - u0 * sr, f, r0 * sr + u0 * cr]
+}
+
 /// A vehicle's heading frame on level ground: right, forward, up.
 fn level_frame(axes: &[Vec3; 3]) -> [Vec3; 3] {
     let f = axes[1];
@@ -308,18 +323,19 @@ fn in_frame(frame: &[Vec3; 3], v: Vec3) -> Vec3 {
 
 // ------------------------------------------------------------------ the camera
 
-/// Moves a script camera with the game's command, flagging no cut.
-fn set_coord(cam: Camera, p: Vec3) {
+/// Moves a script camera with the game's command. `cut`: a new view, not a movement (the game's
+/// temporal effects start again instead of smearing one picture into the other).
+fn set_coord(cam: Camera, p: Vec3, cut: bool) {
     let mut a = Args::new();
-    a.i32(cam.id()).vec3(p).bool(false);
+    a.i32(cam.id()).vec3(p).bool(cut);
     // SAFETY: (i32 cam, Vec3, bool cut).
     unsafe { raw::call(&cmd::SET_CAM_COORD, &a, 0) };
 }
 
-/// Turns it (radians, the game's rotation order 2), flagging no cut.
-fn set_rot(cam: Camera, r: Rotation) {
+/// Turns it (radians, the game's rotation order 2).
+fn set_rot(cam: Camera, r: Rotation, cut: bool) {
     let mut a = Args::new();
-    a.i32(cam.id()).vec3(Vec3::new(r.pitch, r.roll, r.yaw)).u32(2).bool(false);
+    a.i32(cam.id()).vec3(Vec3::new(r.pitch, r.roll, r.yaw)).u32(2).bool(cut);
     // SAFETY: (i32 cam, Vec3 rotation, i32 order, bool cut) -> bool.
     unsafe { raw::call(&cmd::SET_CAM_ROT, &a, 1) };
 }
@@ -335,6 +351,8 @@ enum Mount {
 struct State {
     block: *mut Block,
     cam: Option<Camera>,
+    /// Our camera was handed back and the game is still blending out of it.
+    leaving: bool,
     mount: Mount,
     fov: f32,
     kept: bool,
@@ -344,6 +362,8 @@ struct State {
     err_at: u64,
     /// The camera on screen when ours shows (world position, rotation, fov).
     shown: Option<(Vec3, Rotation, f32)>,
+    /// Where the free camera was a tick ago, and where it looked.
+    was: Option<(Vec3, Vec3)>,
 }
 
 impl State {
@@ -368,6 +388,7 @@ impl State {
             }
             if cam.is_rendering() {
                 let _ = g.stop_rendering_cameras(blend_ms);
+                self.leaving = true;
             }
             cam.destroy();
             zrox::log!("camera handed back to the game");
@@ -431,7 +452,7 @@ fn publish_game(g: &Game<'_>, b: *mut Block, cutscene: bool) {
     }
 }
 
-fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
+fn tick(g: &Game<'_>, st: &mut State, scene: &scene::Scene) -> Result<Flow> {
     st.shown = None;
     let b = st.block;
     let now = now_s();
@@ -468,7 +489,12 @@ fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
         st.set_state(ST_WAITING, R_CUTSCENE);
         return Ok(Flow::Continue);
     }
-    if st.cam.is_none() && g.cameras_rendering() {
+    // Our own way out doesn't count, and it can take for ever: the blend waits for the game's time,
+    // which stands still during an export.
+    if !g.cameras_rendering() || st.cam.is_some() {
+        st.leaving = false;
+    }
+    if st.cam.is_none() && !st.leaving && g.cameras_rendering() {
         // A mission's or another mod's script camera is on screen: leave it.
         st.set_state(ST_WAITING, R_OTHER_CAMERA);
         return Ok(Flow::Continue);
@@ -482,7 +508,11 @@ fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
     // Where the camera goes this frame, in the world (to create it there), and how it is mounted.
     let (world_pos, world_rot, mount, vehicle) = match w.space {
         SPACE_CAR | SPACE_CAR_LEVEL => {
-            let Some(v) = me.vehicle().ok().flatten() else {
+            let ride = match scene.cam_target {
+                0 => me.vehicle().ok().flatten(),
+                id => scene.vehicle(g, id),
+            };
+            let Some(v) = ride else {
                 st.release(g, 300);
                 st.set_state(ST_WAITING, R_NO_VEHICLE);
                 return Ok(Flow::Continue);
@@ -561,8 +591,11 @@ fn tick(g: &Game<'_>, st: &mut State) -> Result<Flow> {
                 let _ = cam.stop_pointing();
                 st.mount = Mount::Free;
             }
-            set_coord(cam, world_pos);
-            set_rot(cam, world_rot);
+            // Further than a camera moves in a frame: a cut between shots.
+            let cut = st.was.is_some_and(|(p, f)| p.distance(world_pos) > 4.0 || f.dot(cols[1]) < 0.9);
+            set_coord(cam, world_pos, cut);
+            set_rot(cam, world_rot, cut);
+            st.was = Some((world_pos, cols[1]));
         }
     }
     if (fov - st.fov).abs() > 0.01 {
@@ -628,6 +661,8 @@ fn register(m: &mut Mod) {
     m.author("GTA6Lens").description("Your phone as a camera in GTA VI");
     let state: Rc<RefCell<Option<State>>> = Rc::new(RefCell::new(None));
 
+    let stage: Rc<RefCell<Option<scene::Scene>>> = Rc::new(RefCell::new(None));
+    let stage2 = stage.clone();
     let s = state.clone();
     m.on_start(move |g| {
         let Some(block) = open_block() else {
@@ -638,6 +673,7 @@ fn register(m: &mut Mod) {
         *s.borrow_mut() = Some(State {
             block,
             cam: None,
+            leaving: false,
             mount: Mount::Free,
             fov: 0.0,
             kept: false,
@@ -646,13 +682,28 @@ fn register(m: &mut Mod) {
             logged_reason: u32::MAX,
             err_at: 0,
             shown: None,
+            was: None,
         });
         let s2 = s.clone();
+        *stage2.borrow_mut() = Some(scene::Scene::new(block as usize));
+        let stage3 = stage2.clone();
         g.every(1, move |g| {
             let mut guard = s2.borrow_mut();
             let Some(st) = guard.as_mut() else { return Ok(Flow::Stop) };
-            let r = tick(g, st);
+            let mut stage = stage3.borrow_mut();
+            let Some(scene) = stage.as_mut() else { return Ok(Flow::Continue) };
+            // The scene first: the camera then rides on what is there now, not a frame ago.
+            let view = st.shown.unwrap_or_else(|| {
+                let c = g.gameplay_camera();
+                (c.position, c.rotation, c.fov)
+            });
+            // SAFETY: our block.
+            let delay = unsafe { read_volatile(addr_of!((*st.block).delay)) };
+            let delay = if delay > 0.0 && delay < 0.15 { delay } else { 0.0 };
+            scene.tick(g, now_s(), delay, (view.0, basis_of(view.1)));
+            let r = tick(g, st, scene);
             publish_view(g, st);
+            scene.hud(g, st.shown.is_some());
             match r {
                 Ok(f) => Ok(f),
                 Err(e) => {
@@ -676,6 +727,10 @@ fn register(m: &mut Mod) {
             st.release(g, 0);
             // SAFETY: our block.
             unsafe { write_volatile(addr_of_mut!((*st.block).state), ST_IDLE) };
+        }
+        if let Some(scene) = stage.borrow_mut().as_mut() {
+            scene.hud(g, false);
+            scene.clear(g);
         }
         Ok(())
     });

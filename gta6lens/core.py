@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from . import camlink, carpose, config, streaming, server, recording, game, companion, studio
+from . import camlink, carpose, config, streaming, server, recording, game, companion, director, export, trainer
 
 
 class CameraSwitcher:
@@ -92,6 +92,7 @@ class Orchestrator:
     def __init__(self):
         self.link: camlink.CameraLink | None = None
         self.companion_pid: int | None = None
+        self.trainer_error = ""
         self.recorder = recording.Recorder()
         self.stream = streaming.StreamController(
             # a recording that copies the live stream holds it steady; one
@@ -102,7 +103,8 @@ class Orchestrator:
         # The player's vehicle, from the camera mod's block.
         self.car = carpose.CarTracker(lambda: self.link)
         # The Synthesizer (it drives the camera instead of the phone while it plays).
-        self.studio = studio.Studio(lambda: self.link)
+        self.director = director.Director(lambda: self.link)
+        self.exporter = export.Exporter(self.director)
         self.server: server.HorizonServer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -169,12 +171,34 @@ class Orchestrator:
     # ---- taking the camera ----
     def attach_companion(self, progress=lambda m: None) -> tuple[bool, str]:
         with self._attach_lock:
+            if trainer.enabled():
+                self._load_trainer(progress)
             if self._refresh_companion():
                 return True, "Camera control: ready."
             res = companion.attach(progress=progress)
             if res.ok and res.link is not None:
                 self._set_link(res.link, res.pid)
             return res.ok, res.message
+
+    # ---- the trainer ----
+    def _load_trainer(self, progress=lambda m: None):
+        try:
+            ok, message = trainer.load(progress)
+        except Exception as error:               # never in the camera's way
+            ok, message = False, f"The trainer couldn't be loaded ({error})."
+        self.trainer_error = "" if ok else message
+
+    def set_trainer(self, on: bool):
+        """Switch the bundled trainer on (into a running game at once) or off
+        (from the next game start: a mod stays in the game until it closes)."""
+        trainer.set_enabled(on)
+        self.trainer_error = ""
+        if on and game.game_pid():
+            with self._attach_lock:
+                self._load_trainer()
+
+    def trainer_status(self, pid: int | None) -> dict:
+        return {"state": trainer.state(pid), "enabled": trainer.enabled(), "error": self.trainer_error}
 
     # ---- game ----
     def game_status(self) -> dict:
@@ -232,7 +256,7 @@ class Orchestrator:
             self.link, (self.lan_ip, config.MEDIAMTX_WEBRTC_PORT)
         )
         self.server.record_toggle = self.toggle_recording
-        self.server.director = self.studio
+        self.server.director = self.director
         self.server.viewport_hook = self.stream.set_aspect
         self.server.wide_hook = self.stream.set_wide
         self.server.keyframe_hook = self.stream.request_keyframe

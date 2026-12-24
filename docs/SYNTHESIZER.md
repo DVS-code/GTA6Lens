@@ -1,114 +1,110 @@
-# The Synthesizer: camera moves from keys
+# The Synthesizer
 
-Open **Synthesizer** in the desktop app's sidebar.
+Camera shots, props, people and cars on a timeline, played live in GTA VI and
+exported as video or 360° video. Open **Synthesizer** in the sidebar.
 
-## Your first move, in under a minute
+## Your first shot
 
-1. Frame a shot. Use your phone (session running), the game's own camera,
-   or fly the camera from the PC (see [Move the camera](#move-the-camera)).
-2. Press **Key** (or **K**). The camera on screen becomes a key at the
-   playhead, and the playhead moves on 3 seconds.
-3. Move the camera somewhere else and press **Key**. Do it once more.
-4. Press **Play** (or **Space**). The camera flies through your three keys,
-   easing out of the first and into the last.
+1. Press **Connect** (load into story mode first).
+2. Drag the picture to look around. Fly with **W A S D**, **Q / E** down and up.
+3. Press **K** to keep the view. Fly somewhere else, press **K** again.
+4. Press **Space**.
 
-**Stop** (or **Home**) hands the camera back to your phone or the game.
+That's a camera move. **Export** makes it a video.
+
+## The page
+
+| Where | What |
+|---|---|
+| Left | What you can add: **Shots**, **Props**, **People**, **Cars**, **World** |
+| Middle | The game's picture. **Map** shows the scene from above, **Grid** adds thirds |
+| Right | Whatever you clicked: a clip, a view, a transition, a person |
+| Bottom | The timeline: the camera's clips, and a lane for everything in the scene |
+
+**Scene / Phone / Game** under the picture says who has the camera. With
+**Phone**, the scene plays and you film it by hand.
+
+## Shots
+
+- **New shot from this view** starts a clip where you are.
+- **On a car**: click where the camera sits. Driver, Passenger, Bonnet, Bumper,
+  Roof, Window, Wheel, Boot, Chase, Rear low, Lead, Side and Face, fitted to
+  the size of the car. Works on your car and on cars in the scene. Fly from there and press
+  K to set your own spot.
+- **Moves**: push in, pull out, slide, orbit, crane, dolly zoom, from the view
+  you have.
 
 ## The timeline
 
-- **Camera track.** Shots are blocks and keys are diamonds.
-  - Click a key to select it and see that moment in game.
-  - Drag a key to retime it.
-  - Drag a shot's right edge to hold its last key longer.
-- **Ruler.** Click or drag to move the playhead. While stopped, the camera
-  shows that moment in game.
-- **Navigating.** The mouse wheel zooms around the pointer, Shift + wheel
-  scrolls, and a double-click on empty space fits everything in view.
-- **Shortcuts.** **Delete** removes the selected key (or, with none selected,
-  the shot under the playhead). **Ctrl+Z / Ctrl+Y** undo and redo.
+- Drag a clip's edge to trim it, its middle to move it. **Ctrl+B** splits at
+  the playhead, **Ctrl+D** copies, **Delete** removes.
+- White diamonds are views: drag one to change when the camera gets there.
+- The square between two clips is the transition: **Cut**, **Glide** (one
+  smooth flight between the shots), **Whip**, **Zoom**, **Fade**.
+- Wheel zooms, Shift + wheel scrolls.
 
-### Shots: world or car
+## A clip
 
-**+ Shot** starts a new shot after the current one, and the next Key lands in
-it. The box beside it picks the kind:
-- **Stays in the world.** Keys are places in the world. The camera flies
-  through them whatever the player does.
-- **Rides on the car.** Keys are offsets from the player's vehicle, and the
-  look is relative to it. The camera moves with the car, like a rig bolted on.
-  Pressing Key in such a shot needs the player in a vehicle.
+- **Speed**: Normal, Montage, Hero, Bullet, Ramp up, Ramp down, Jump, or pull
+  the points of the curve. By default only the camera changes pace; **World >
+  Slow motion** slows the whole game with it.
+- **Look at** keeps you, a car or a person in the middle.
+- **Shake** adds a hand-held feel.
+- A view's **Flow / Stop / Straight / Hold** says how the camera passes it.
 
-### The selected key
+## Props, people and cars
 
-The panel under the timeline edits the selected key:
-- **Time**.
-- **Position.** In world metres, or right / forward / up metres on the car.
-- **Yaw / pitch / roll.** In degrees.
-- **FOV.**
-- **Leaves.** How the camera leaves the key:
-  - **Smooth:** a curve that carries its speed through the key.
-  - **Straight:** a line at constant speed.
-  - **Hold, then cut:** stays until the next key.
-- **Use camera on screen.** Re-takes the selected key from the current camera.
+Search, pick one and press **Add**: it lands where the camera looks. Go to a
+later moment and place it again, and it moves there in between. People can
+play the game's animations. The game knows some props only in parts of the
+map; those are listed as "elsewhere".
 
-**Loop** replays the sequence from the start when it ends.
+**Record a drive**: drive (or walk) in the game, press **Stop recording**, and
+the scene has a car that drives exactly that. Film it, or record another one
+beside it.
 
-Sequences are saved by name with **Save**, opened with **Open…**, and kept in
-`%LOCALAPPDATA%\GTA6Lens\sequences\` as JSON.
+**World** sets time of day, weather and traffic, and hides the HUD. "No traffic"
+takes away the game's own drivers and passers-by, never parked cars or your cast.
+Everything is put back when you leave the page.
 
-## Move the camera
+## Export
 
-The panel beside the key editor flies the camera in game from the PC, like a
-drone. The first move takes the camera from wherever it is (the phone's, the
-game's, or the key on show) and pauses playback.
+| | |
+|---|---|
+| **Video** | Plays the scene once and records it, with the game's sound |
+| **Smooth video** | Frame by frame with the game's time standing still: even, however slow the PC. No sound |
+| **360° video** | Looks six ways for every frame and joins them into a 4K, 5.7K or 8K 360° video, marked so YouTube, VLC and 360 editors recognise it. The scene first plays once at normal speed to record the game's sound (only the game's, nothing else on the PC; Windows 10 2004 or newer) |
 
-| Control | Pad | Keyboard (click the timeline first) |
-|---|---|---|
-| Forward, back, sideways (along where the camera looks, level) | Move | W, S, A, D |
-| Up and down (straight) | Up/Dn | E, Q |
-| Turn and tilt | Look | Arrow keys |
-| Faster (3x) | | hold Shift |
-| Zoom | Wider, Closer | Z, X |
+Keep the game open while it exports. You can use other windows, but don't
+minimise the game. Files go to `Videos\GTA6Lens`.
 
-- Pads spring back to the centre when you let go, and the camera eases to a
-  stop. **Speed** picks slow (1.5 m/s), normal (5 m/s) or fast (15 m/s).
-- **Level** takes out tilt and roll. **From game camera** starts again where
-  the game's own camera is. **Go to key** jumps to the selected key; adjust
-  it, then press **Use camera on screen** to update the key.
-- Press **Key** to keep the view; **Stop** hands the camera back to the phone
-  or the game.
+## Keys
 
-## How the camera moves between keys
+| | |
+|---|---|
+| W A S D, Q E | Fly (it speeds up the longer you hold) |
+| Shift, Ctrl | Faster, slower |
+| Arrows, Z X, R | Look, roll, level |
+| Drag, wheel on the picture | Look, zoom |
+| K | Keep this view |
+| Space, Home, End | Play / pause, start, end |
+| , . | One frame back, on |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+B, Ctrl+D, Ctrl+S, Delete | Split, copy, save, remove |
 
-All keys are kept in GTA VI's own frame, so a key goes to the camera mod
-unchanged:
-- **Position and FOV:** a cubic Hermite through the keys. Each key's tangent
-  comes from its neighbours and their times, so speed carries smoothly through
-  a key even when the keys are unevenly spaced.
-- **Rotation:** Shoemake's squad (smooth turns, no kink at a key).
-- **The ends of a shot:** at rest, so it eases in and out.
+## Files
 
-Everything is a function of the playhead: scrubbing shows exactly what
-playback will.
+Scenes are JSON in `%LOCALAPPDATA%\GTA6Lens\scenes`. Unsaved work is kept
+and comes back when you open the app again.
 
-## Where it lives, and why the desktop
+## How it is built
 
-The editor is on the PC:
-- a timeline needs width, precise dragging and a mouse wheel;
-- the phone is busy being the camera.
+| File | |
+|---|---|
+| `scene.py`, `curves.py`, `geom.py` | The scene and its maths: where everything is at a moment |
+| `director.py` | Plays it 90 times a second; flying, mounts, drives |
+| `editor_ui.py`, `timeline.py`, `widgets.py` | The page |
+| `picture.py`, `export.py`, `pano.py` | The game's picture, exports, 360° stitching |
+| `mod/src/scene.rs` | In the game: spawns and moves the cast, time, weather, HUD |
 
-The workflow keeps them apart: frame the shot on the phone, press Key on the
-PC. While the Synthesizer shows its camera, the phone's camera steps aside;
-Stop gives it back. Code: `gta6lens/synth.py` (model), `gta6lens/studio.py`
-(playback loop), `gta6lens/studio_ui.py` (page).
-
-## Compared with HorizonLens's sequencer
-
-GTA6Lens's Synthesizer is a re-implementation of the idea, not a copy. Gone:
-- Forza-only features: air suspension tracks, Forzavista actions, the RCF6
-  camera protocol and car-space constants.
-- Per-key "car poses" used to re-derive world paths.
-
-In this version:
-- A world shot is simply world keys.
-- A car shot rides the vehicle through the camera mod's own attachment.
-- Every key is in the game's frame, so nothing is converted twice.
+Everything is a function of the playhead, so scrubbing shows what playing will.

@@ -30,7 +30,7 @@ xcodebuild.log
 # GitHub release staging (its own repo)
 GTA6Lens-GitHub/
 
-# Rust build output (mod/, injector/, third_party/zrox)
+# Rust build output (mod/, injector/, third_party/)
 target/
 
 # Local launch helpers and their logs (this PC only)
@@ -42,6 +42,11 @@ iPhone/
 # Built camera mod and loader: build-native.bat makes them; releases carry them
 vendor/companion/*.dll
 vendor/companion/*.exe
+
+# VITrainer's source (a private tool; this repository is public). build-native.bat builds it when it's here.
+/trainer/
+vendor/companion/VITrainer.toml
+vendor/companion/VITRAINER-LICENSE*.txt
 
 # Parked work for a later version (not part of the source release)
 later/

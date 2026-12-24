@@ -1,7 +1,7 @@
 # GTA6Lens
 
 Use your phone as a hand-held camera inside **Grand Theft Auto VI** on PC
-(the game file run through darner). The game streams live to the phone, and
+(the game file run through Larp-More-Better, larp or darner). The game streams live to the phone, and
 recordings are saved on the PC.
 
 Point the phone and the in-game camera points with it. With an AR-capable
@@ -30,11 +30,11 @@ saved on the PC with the game's sound.
     **Free Zoom** (0.5x to 8x).
 - **Stabilization**: Smoothing (Standard or Cinematic), **Level Horizon**
   and **Handheld Feel**.
-- **Synthesizer** (on the PC): a timeline of camera moves. Frame a shot,
-  press Key, and the camera on screen becomes a key. Three keys and Play is a
-  camera move. Shots fly through the world or ride on your car; keys ease
-  smoothly or cut. Fly the camera from the PC to frame a key: drag pads or
-  use W A S D, Q / E and the arrow keys. See
+- **Synthesizer** (on the PC): an editor for camera shots with a live picture
+  and a timeline. Fly the camera, press K to keep a view, press Space to play.
+  Transitions, speed ramps, 13 places on a car, props, people and cars from
+  the game, recorded drives, time and weather. Export a video, a
+  frame-by-frame smooth video or a 360° video. See
   [docs/SYNTHESIZER.md](docs/SYNTHESIZER.md).
 - **Recording** on the PC with game sound, in three qualities:
   - Standard: the live view.
@@ -47,7 +47,7 @@ Download the Windows app (and the iPhone app) from
 [Releases](https://github.com/DVS-code/GTA6Lens/releases).
 
 1. Run `Allow-Firewall.bat` once. Your Wi-Fi must be set to Private.
-2. Start GTA VI through darner, or use **Launch game**, and load into story
+2. Start GTA VI through Larp-More-Better, larp or darner, or use **Launch game**, and load into story
    mode.
 3. Run `GTA6Lens.exe`, press **Start** and scan the QR code with your phone.
    The phone must be on the same Wi-Fi as the PC.
@@ -55,7 +55,8 @@ Download the Windows app (and the iPhone app) from
 **Requirements:**
 
 - Windows 10 or 11 (64-bit).
-- GTA VI 1.0.2.1 (`game_scarlett_master.exe`) running through darner.
+- GTA VI 1.0.2.1 (`game_scarlett_master.exe`) running through Larp-More-Better,
+  larp or darner.
 - A phone on the same Wi-Fi: an iPhone (Safari or the GTA6Lens app) or an
   Android phone (Chrome).
 
@@ -67,13 +68,14 @@ Problems? Run `Self-Test.bat` with GTA6Lens open and send the report.
 |---|---|---|
 | PC app | `gta6lens/` (Python, PySide6) | Finds the game (`game.py`) and loads the camera mod into it (`companion.py`). Drives the camera through the mod's shared memory block (`camlink.py`). Also captures and streams the game window, runs the phone's web server and records. |
 | Camera rig | `gta6lens/rig.py` | Turns the phone's messages into camera shots 90 times a second: Car View mounts, Freecam walking, the lens, the motion effects, Stabilization and Dynamic Gap Cam. |
-| Synthesizer | `gta6lens/synth.py`, `studio.py`, `studio_ui.py` | Camera keys on a timeline, the camera you fly from the PC, and the 60 Hz loop that shows them. |
+| Synthesizer | `gta6lens/scene.py`, `director.py`, `editor_ui.py`, `export.py` and more | The scene, the 90 Hz loop that plays it, the editor and the exports: see [docs/SYNTHESIZER.md](docs/SYNTHESIZER.md). |
 | Phone page | `web/` | Served by the PC over HTTPS on the LAN. Has the controls, the live view (WebRTC through MediaMTX) and tracking. |
 | iPhone app | `ios/` | The same page in a web view, plus ARKit position tracking. |
-| Camera mod | `mod/` | `gta6lens_cam.dll`, a [Z-ROX](third_party/zrox) mod (Rust, `no_std`). Once per game tick it shows a script camera at the phone's pose: in the world (Freecam) or attached to your vehicle (Car View). It also publishes the gameplay camera, the camera on screen, the player and the vehicle for the app. |
-| Loader | `injector/` | `gta6lens-inject.exe`, a fork of Z-ROX's injector. It links the camera mod into the running game in memory, and nothing on disk changes. It checks the game build first, and it refuses to replace another Z-ROX mod that is already loaded. |
+| Camera mod | `mod/` | `gta6lens_cam.dll`, a [Z-ROX](third_party/vitrainer) mod (Rust, `no_std`). Once per game tick it shows a script camera at the phone's pose: in the world (Freecam) or attached to your vehicle (Car View). It puts the Synthesizer's props, people and cars into the world, and publishes the gameplay camera, the camera on screen, the player and the vehicle for the app. |
+| Loader | `injector/` | `gta6lens-inject.exe`, a fork of Z-ROX's injector. It links the camera mod into the running game in memory, and nothing on disk changes. It checks the game build first, and it runs beside another Z-ROX mod that was loaded before it. |
+| Trainer | `gta6lens/trainer.py` | Loads the bundled VITrainer (by Mercy) beside the camera, with a switch on the Camera page. Only in builds that carry it: its source isn't in this repository. |
 
-The app and the mod talk through a 1 KiB block at a fixed address in the
+The app and the mod talk through a 64 KiB block at a fixed address in the
 game process. The app writes timed camera poses under a seqlock. The mod
 plays them back a little behind real time, so the camera stays smooth even
 though the game ticks at its own pace.
@@ -90,7 +92,9 @@ py -3.12 run.py
 - `fetch-runtimes.ps1` downloads FFmpeg and MediaMTX into `vendor\`.
 - `build-native.bat` builds the camera mod and its loader into
   `vendor\companion\` (they aren't in the repository). It needs Rust
-  (`x86_64-pc-windows-msvc`) and the Visual Studio Build Tools.
+  (`x86_64-pc-windows-msvc`) and the Visual Studio Build Tools. With a
+  `trainer\` folder (VITrainer's source) it builds the trainer too; without
+  it, GTA6Lens works the same and has no trainer.
 
 Check that the mod links with your game file. This works without the game
 running:
@@ -112,6 +116,9 @@ Tests: `py -3.12 -m unittest discover -s tests`.
 
 - **Z-ROX** (GPL-3.0-or-later): the camera mod is built on its framework,
   and the loader is a fork of its injector.
+- **VITrainer** by **Mercy** (GPL-3.0-or-later): the bundled trainer, its
+  Z-ROX crates (spawning people, cars and props) and the names of props,
+  people, cars and animations.
 - **HorizonLens**: GTA6Lens is its GTA VI port. The phone page, live view
   and recording come from there.
 - **FFmpeg**, **MediaMTX**, **Qt / PySide6**, **aiohttp** and the other

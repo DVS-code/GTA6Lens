@@ -3,11 +3,13 @@
 """GTA VI detection and launch for GTA6Lens.
 
 The game is the Xbox Series game file (game_scarlett_master.exe 1.0.2.1) run
-on the PC by a runner: darner, Larp, or another VIctory-type build. The
-runner maps the game file into its own process, so "the game" here is the
-runner's process (darner.exe, larp.exe). The game folder is the folder
-darner.exe sits in (game_scarlett_master.exe is next to it); Larp keeps it in
-game-dir.txt in its own folder (beside its bin folder).
+on the PC by a runner: darner, Larp, Larp-More-Better, or another
+VIctory-type build. The runner maps the game file into its own process, so
+"the game" here is the runner's process (darner.exe, larp.exe), never its
+launcher (larp-launcher.exe stays open beside it). The game folder is the
+folder darner.exe sits in (game_scarlett_master.exe is next to it). Larp
+keeps it in game-dir.txt in its own folder (beside its bin folder),
+Larp-More-Better in lmb.toml ([meta] game_dir).
 
 The folder is remembered in GTA6Lens's settings once seen, so Launch game
 works before the game has ever been running with GTA6Lens open.
@@ -21,9 +23,12 @@ import sys
 from pathlib import Path
 
 GAME_EXE = "game_scarlett_master.exe"
-RUNNER_NAMES = ("darner.exe", "victory.exe", "larp.exe")
-RUNNER_HINTS = ("darner", "victory", "larp")
+RUNNER_NAMES = ("darner.exe", "victory.exe", "larp.exe", "larp-znver5.exe", "vodka.exe")
+RUNNER_HINTS = ("darner", "victory", "larp", "vodka")
+LMB_LAUNCHER = "larp-launcher.exe"
+LMB_CONFIG = "lmb.toml"
 DARNER = "darner"
+LMB = "larp-more-better"
 _NOWIN = 0x08000000 if sys.platform == "win32" else 0
 # Where people usually keep it (checked when nothing is remembered yet).
 COMMON_FOLDERS = (Path("C:/Games/GTA6"), Path("D:/Games/GTA6"), Path("C:/Games"), Path("D:/Games"))
@@ -31,6 +36,8 @@ COMMON_FOLDERS = (Path("C:/Games/GTA6"), Path("D:/Games/GTA6"), Path("C:/Games")
 
 def _is_runner(image_name: str) -> bool:
     n = image_name.lower()
+    if "launcher" in n or "gta6lens" in n:
+        return False
     return n in RUNNER_NAMES or any(h in n for h in RUNNER_HINTS)
 
 
@@ -134,13 +141,48 @@ def _remembered() -> Path | None:
     return folder if (folder / GAME_EXE).is_file() else None
 
 
-def remember_folder(folder: Path) -> None:
+def _settings() -> dict:
+    try:
+        doc = json.loads(_settings_file().read_text(encoding="utf-8"))
+        return doc if isinstance(doc, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember(**what) -> None:
+    doc = _settings()
+    if all(doc.get(k) == v for k, v in what.items()):
+        return
     try:
         path = _settings_file()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"folder": str(folder)}), encoding="utf-8")
+        path.write_text(json.dumps({**doc, **what}), encoding="utf-8")
     except OSError:
         pass
+
+
+def setting(name: str, default=None):
+    """One of GTA6Lens's remembered settings (game.json)."""
+    return _settings().get(name, default)
+
+
+def remember(**what) -> None:
+    _remember(**what)
+
+
+def remember_folder(folder: Path) -> None:
+    _remember(folder=str(folder))
+
+
+def lmb_game_folder(root: Path) -> Path | None:
+    """The game folder a Larp-More-Better folder is set to (lmb.toml), or None."""
+    import tomllib
+    try:
+        with open(root / LMB_CONFIG, "rb") as f:
+            folder = Path(tomllib.load(f)["meta"]["game_dir"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return folder if (folder / GAME_EXE).is_file() else None
 
 
 def _folder_of_running(pid: int | None = None) -> Path | None:
@@ -150,6 +192,13 @@ def _folder_of_running(pid: int | None = None) -> Path | None:
         return None
     if (Path(path).parent / GAME_EXE).is_file():
         return Path(path).parent
+    # Larp-More-Better: <LMB>\bin\larp.exe, and <LMB>\lmb.toml
+    root = Path(path).parent.parent
+    folder = lmb_game_folder(root)
+    if folder is not None:
+        if (root / LMB_LAUNCHER).is_file():
+            _remember(launcher=str(root / LMB_LAUNCHER))
+        return folder
     # Larp: <Larp>\bin\larp.exe, and <Larp>\game-dir.txt names the game folder
     for cfg in (Path(path).parent / "game-dir.txt", Path(path).parent.parent / "game-dir.txt"):
         try:
@@ -174,6 +223,30 @@ def _search_common() -> Path | None:
     return None
 
 
+def lmb_launcher() -> Path | None:
+    """Larp-More-Better's launcher: the one last played with, else one in a
+    usual place that is set up for a game."""
+    try:
+        exe = Path(_settings()["launcher"])
+        if exe.is_file() and lmb_game_folder(exe.parent):
+            return exe
+    except (KeyError, TypeError):
+        pass
+    for base in COMMON_FOLDERS:
+        try:
+            for exe in sorted(base.glob("*/" + LMB_LAUNCHER), reverse=True):
+                if lmb_game_folder(exe.parent):
+                    return exe
+        except OSError:
+            continue
+    return None
+
+
+def _from_lmb() -> Path | None:
+    exe = lmb_launcher()
+    return lmb_game_folder(exe.parent) if exe else None
+
+
 def game_folder(pid: int | None = None) -> Path | None:
     """The folder with game_scarlett_master.exe: the running game's, else the
     remembered one, else a usual place."""
@@ -182,7 +255,7 @@ def game_folder(pid: int | None = None) -> Path | None:
         if running != _remembered():
             remember_folder(running)
         return running
-    return _remembered() or _search_common()
+    return _remembered() or _search_common() or _from_lmb()
 
 
 def game_file(pid: int | None = None) -> Path | None:
@@ -209,7 +282,7 @@ def is_installed() -> bool:
 
 
 def installed_editions() -> list[str]:
-    return [DARNER] if runner_exe() else []
+    return ([LMB] if lmb_launcher() else []) + ([DARNER] if runner_exe() else [])
 
 
 def running_edition() -> str | None:
@@ -227,15 +300,23 @@ def identify_running(pid: int | None = None) -> dict:
 # ---- launch ----
 
 def launch(edition: str | None = None) -> bool:
-    """Start the game through the runner in the game folder (darner opens its
-    own menu: pick the profile there). True if a launch was issued."""
+    """Start the game: with Larp-More-Better when it is set up (its launcher
+    plays at once with its own settings), else through the runner in the
+    game folder (darner opens its own menu: pick the profile there). True if
+    a launch was issued."""
     if is_running():
         return True
-    exe = runner_exe()
-    if not exe:
+    lmb, darner = lmb_launcher(), runner_exe()
+    if edition == DARNER and darner:
+        lmb = None
+    if lmb:
+        cmd = [str(lmb), "--play"]
+    elif darner:
+        cmd = [str(darner)]
+    else:
         return False
     try:
-        subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=0x00000008)  # DETACHED_PROCESS
+        subprocess.Popen(cmd, cwd=str(Path(cmd[0]).parent), creationflags=0x00000008)  # DETACHED_PROCESS
         return True
     except OSError:
         return False

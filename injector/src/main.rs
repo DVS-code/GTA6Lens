@@ -15,6 +15,7 @@
 //! ```text
 //! gta6lens-inject --mod <gta6lens_cam.dll> --game <game_scarlett_master.exe> [--pid N] [--take-over]
 //! gta6lens-inject --mod <gta6lens_cam.dll> --game <game_scarlett_master.exe> --check   (link only)
+//! gta6lens-inject --mod <vitrainer.dll> --name VITrainer --config <settings.toml> --game ... [--pid N]
 //! ```
 //!
 //! Last line of the output: `OK <message>` (exit 0), `BUSY <message>` (exit 3: another Z-ROX
@@ -84,6 +85,9 @@ mod win {
 
     struct Options {
         dll: PathBuf,
+        /// The mod's name and its settings (another mod than the camera: the bundled trainer).
+        name: String,
+        config: Option<PathBuf>,
         game: Option<PathBuf>,
         pid: Option<u32>,
         take_over: bool,
@@ -91,11 +95,13 @@ mod win {
     }
 
     fn options(args: Vec<String>) -> Result<Options, Fail> {
-        let mut o = Options { dll: PathBuf::new(), game: None, pid: None, take_over: false, check: false };
+        let mut o = Options { dll: PathBuf::new(), name: "gta6lens-cam".into(), config: None, game: None, pid: None, take_over: false, check: false };
         let mut it = args.into_iter();
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--mod" => o.dll = it.next().ok_or("--mod needs a path")?.into(),
+                "--name" => o.name = it.next().ok_or("--name needs a name")?,
+                "--config" => o.config = Some(it.next().ok_or("--config needs a path")?.into()),
                 "--game" => o.game = Some(it.next().ok_or("--game needs a path")?.into()),
                 "--pid" => o.pid = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--pid needs a number")?),
                 "--take-over" => o.take_over = true,
@@ -119,16 +125,24 @@ mod win {
         hook_site: u32,
         hook_old: Vec<u8>,
         hook_new: Vec<u8>,
+        /// Where in the section the game's own first instructions are kept (then a jump back).
+        trampoline: Option<usize>,
     }
 
     pub fn run(args: Vec<String>) -> Result<String, Fail> {
         let o = options(args)?;
-        let dll = std::fs::read(&o.dll).map_err(|e| format!("cannot read the camera mod {}: {e}", o.dll.display()))?;
+        let dll = std::fs::read(&o.dll).map_err(|e| format!("cannot read the mod {}: {e}", o.dll.display()))?;
+        let config = match &o.config {
+            Some(p) => std::fs::read_to_string(p).map_err(|e| format!("cannot read the settings {}: {e}", p.display()))?,
+            // Without settings a Z-ROX mod also logs into the game folder; nothing of ours goes there.
+            None => "[vitrainer]\nlog_file = false\n".into(),
+        };
+        let what = Input { name: &o.name, dll: &dll, config: &config };
         if o.check {
             // Link only (no game process): proves the mod and the game file fit together.
             let game = o.game.clone().ok_or("--check needs --game")?;
             zrox_patch::find::validate_game(&game).map_err(|e| format!("{}: {e}", game.display()))?;
-            let l = link(&game, &dll, None)?;
+            let l = link(&game, &what, None)?;
             return Ok(format!("links: {} bytes, hook at {:#x}", l.section.len(), l.hook_site));
         }
         let (pid, process, base) = find_game(o.pid, SUPPORTED.timestamp, SUPPORTED.size_of_image)
@@ -141,10 +155,10 @@ mod win {
             };
             zrox_patch::find::validate_game(&game).map_err(|e| format!("{}: {e}", game.display()))?;
             println!("game file: {}", game.display());
-            let first = link(&game, &dll, None)?;
+            let first = link(&game, &what, None)?;
             let at = place(process, base, &first)?;
             let rva = (at - base) as u32;
-            let link = if rva == first.section_rva { first } else { link(&game, &dll, Some(rva))? };
+            let link = if rva == first.section_rva { first } else { link(&game, &what, Some(rva))? };
             inject(process, base, &link, o.take_over)
         })();
         // SAFETY: our handle.
@@ -152,10 +166,15 @@ mod win {
         result
     }
 
-    /// Links the camera mod alone, as the patcher would, and takes out what goes into memory.
-    fn link(game: &std::path::Path, dll: &[u8], section_rva: Option<u32>) -> Result<Link, Fail> {
-        let config = zrox_patch::config_text(&zrox_rt::config::Config::default()).map_err(|e| e.0)?;
-        let inputs = [zrox_patch::ModInput { name: "gta6lens-cam".into(), dll, config }];
+    struct Input<'a> {
+        name: &'a str,
+        dll: &'a [u8],
+        config: &'a str,
+    }
+
+    /// Links one mod alone, as the patcher would, and takes out what goes into memory.
+    fn link(game: &std::path::Path, what: &Input, section_rva: Option<u32>) -> Result<Link, Fail> {
+        let inputs = [zrox_patch::ModInput { name: what.name.into(), dll: what.dll, config: what.config.into() }];
         let exe = std::fs::read(game).map_err(|e| format!("cannot read {}: {e}", game.display()))?;
         let (out, report) = zrox_patch::patch_mods_at(&exe, &inputs, &SUPPORTED, section_rva).map_err(|e| e.0)?;
         let pe = Pe::parse(&exe).map_err(|e| e.0)?;
@@ -183,6 +202,7 @@ mod win {
             hook_site: report.hook_site,
             hook_old,
             hook_new,
+            trampoline: report.trampoline.map(|t| (t.rva - sec.virtual_address) as usize),
         })
     }
 
@@ -271,7 +291,7 @@ mod win {
         list.retain(|(p, _)| *p != me && *p > 4);
         list.sort_by_key(|(_, name)| {
             let n = name.to_ascii_lowercase();
-            !(n.contains("darner") || n.contains("victory"))
+            !(n.contains("darner") || n.contains("victory") || n.contains("larp") || n.contains("vodka"))
         });
         for (pid, _) in list {
             // SAFETY: plain handle open; closed below unless returned.
@@ -302,29 +322,30 @@ mod win {
             }
             at = end.next_multiple_of(GRAIN);
         }
-        Err("no free memory near the game for the camera mod; nothing was changed".into())
+        Err("no free memory near the game for the mod; nothing was changed".into())
     }
 
     fn inject(process: HANDLE, base: usize, link: &Link, take_over: bool) -> Result<String, Fail> {
         let site = base + link.hook_site as usize;
         let now = read(process, site, link.hook_new.len()).ok_or("cannot read the game's code")?;
+        let mut next = None;
         if now != link.hook_old {
             // Another Z-ROX copy hooked here: a jump out of the game image into its section.
-            let older = now.first() == Some(&0xE9) && {
+            let to = (now.first() == Some(&0xE9)).then(|| {
                 let rel = i32::from_le_bytes(now[1..5].try_into().unwrap()) as i64;
-                let to = (site as i64 + 5 + rel) as usize;
-                to >= base + link.size_of_image as usize
-            };
-            if !older {
+                (site as i64 + 5 + rel) as usize
+            });
+            let Some(to) = to.filter(|&t| t >= base + link.size_of_image as usize) else {
                 return Err("the game's code at the hook is not what this game version should have; nothing was changed".into());
+            };
+            if take_over {
+                println!("taking over from the Z-ROX copy loaded before");
+            } else if link.trampoline.is_some() {
+                println!("another Z-ROX mod is there: both run");
+                next = Some(to);
+            } else {
+                return Err(Fail::Busy("another Z-ROX mod is already in this game session".into()));
             }
-            if !take_over {
-                return Err(Fail::Busy(
-                    "another Z-ROX mod (such as VITrainer) is already in this game session; taking its place would stop it"
-                        .into(),
-                ));
-            }
-            println!("taking over from the Z-ROX copy loaded before");
         }
         let at = base + link.section_rva as usize;
         // Rebase the section's pointers from the preferred base to where the game is.
@@ -335,6 +356,13 @@ mod win {
             let v = u64::from_le_bytes(section[o..o + 8].try_into().unwrap());
             section[o..o + 8].copy_from_slice(&v.wrapping_add(delta).to_le_bytes());
         }
+        // Another mod's hook is there: after ours, on to it (it goes on into the game).
+        if let (Some(to), Some(t)) = (next, link.trampoline) {
+            let rel = i32::try_from(to as i64 - (at + t + 5) as i64)
+                .map_err(|_| Fail::Busy("the other Z-ROX mod is too far away in memory to run beside".into()))?;
+            section[t] = 0xE9;
+            section[t + 1..t + 5].copy_from_slice(&rel.to_le_bytes());
+        }
         // SAFETY: a fresh region in the game process at exactly `at`.
         let got = unsafe {
             VirtualAllocEx(process, at as *const c_void, section.len(), MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)
@@ -343,11 +371,11 @@ mod win {
             return Err(format!("could not get memory at {at:#x} in the game; nothing was changed").into());
         }
         if !write(process, at, &section) {
-            return Err("could not write the camera mod into the game's memory".into());
+            return Err("could not write the mod into the game's memory".into());
         }
-        println!("camera mod written at {at:#x} ({} bytes, {} pointers rebased)", section.len(), link.relocs.len());
+        println!("mod written at {at:#x} ({} bytes, {} pointers rebased)", section.len(), link.relocs.len());
         hook(process, site, link)?;
-        Ok(format!("camera mod loaded at {at:#x}"))
+        Ok(format!("mod loaded at {at:#x}"))
     }
 
     /// Writes the hook with every game thread paused, none of them inside the bytes it changes.

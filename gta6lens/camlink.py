@@ -43,7 +43,7 @@ import time
 from . import config
 
 MAGIC = int.from_bytes(b"G6LCAM01", "little")
-VERSION = 2                      # 2: the camera on screen (VIEW_AT)
+VERSION = 3                      # 2: the camera on screen (VIEW_AT), 3: the scene (SCENE_AT)
 ADDRESSES = (0x0000_4736_4C00_0000, 0x0000_4736_4D00_0000, 0x0000_4736_4E00_0000, 0x0000_4736_4F00_0000)
 RING = 16
 
@@ -111,6 +111,64 @@ class View(ctypes.Structure):
 
 
 assert ctypes.sizeof(View) == 56
+
+# ---- the scene (mod version 3, mod/src/scene.rs): what the Synthesizer puts into the world
+SCENE_AT, SCENE_STATE_AT, SCENE_MAX = 4096, 16384, 64
+KINDS = {"prop": 1, "ped": 2, "vehicle": 3}
+W_VISIBLE, W_MOVING, W_LOOP, W_UPPER = 1, 2, 4, 8
+H_FREEZE_CLOCK, H_HIDE_HUD, H_EVEN = 1, 2, 4
+LOADING, ALIVE, FAILED = 1, 2, 3
+ACTOR_ERRORS = {1: "the game doesn't have it", 2: "it didn't load in time", 3: "the game refused it here"}
+
+
+class Head(ctypes.Structure):
+    _fields_ = [("seq", ctypes.c_uint32), ("count", ctypes.c_uint32), ("beat", ctypes.c_double),
+                ("at", ctypes.c_double), ("time_scale", ctypes.c_float), ("clock", ctypes.c_int32),
+                ("weather", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("cam_target", ctypes.c_uint32),
+                ("traffic", ctypes.c_float)]
+
+
+class Want(ctypes.Structure):
+    _fields_ = [("id", ctypes.c_uint32), ("kind", ctypes.c_uint32), ("model", ctypes.c_uint64),
+                ("config", ctypes.c_uint32), ("config2", ctypes.c_uint32), ("flags", ctypes.c_uint32),
+                ("jump", ctypes.c_uint32), ("pos", ctypes.c_float * 3), ("heading", ctypes.c_float),
+                ("vel", ctypes.c_float * 3), ("anim_dict", ctypes.c_uint32), ("anim_clip", ctypes.c_uint32),
+                ("anim_serial", ctypes.c_uint32), ("anim_rate", ctypes.c_float), ("retry", ctypes.c_uint32)]
+
+
+class SceneState(ctypes.Structure):
+    _fields_ = [("seq", ctypes.c_uint32), ("count", ctypes.c_uint32), ("t", ctypes.c_double),
+                ("veh_model", ctypes.c_uint64), ("veh_config", ctypes.c_uint32), ("veh_config2", ctypes.c_uint32),
+                ("ped_model", ctypes.c_uint64), ("time_scale", ctypes.c_float), ("clock", ctypes.c_uint32),
+                ("aim_pos", ctypes.c_float * 3), ("aim_hit", ctypes.c_uint32), ("veh_box", ctypes.c_float * 6)]
+
+
+class Is(ctypes.Structure):
+    _fields_ = [("id", ctypes.c_uint32), ("state", ctypes.c_uint32), ("error", ctypes.c_uint32),
+                ("drawn", ctypes.c_uint32), ("pos", ctypes.c_float * 3), ("heading", ctypes.c_float),
+                ("axes", ctypes.c_float * 9), ("vel", ctypes.c_float * 3), ("bounds", ctypes.c_float * 6)]
+
+
+ASK_AT, ASK_MAX = 32768, 2048
+
+
+class Ask(ctypes.Structure):
+    _fields_ = [("asked", ctypes.c_uint32), ("answered", ctypes.c_uint32), ("count", ctypes.c_uint32),
+                ("_pad", ctypes.c_uint32), ("yes", ctypes.c_uint32 * (ASK_MAX // 32)),
+                ("models", ctypes.c_uint64 * ASK_MAX)]
+
+
+class SceneOut(ctypes.Structure):
+    _fields_ = [("head", Head), ("rows", Want * SCENE_MAX)]
+
+
+class SceneIn(ctypes.Structure):
+    _fields_ = [("head", SceneState), ("rows", Is * SCENE_MAX)]
+
+
+assert (ctypes.sizeof(Head), ctypes.sizeof(Want)) == (48, 80)
+assert (ctypes.sizeof(SceneState), ctypes.sizeof(Is)) == (88, 104)
+assert Want.pos.offset == 32 and Want.retry.offset == 76 and Is.axes.offset == 32 and SceneState.aim_pos.offset == 48
 
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -354,6 +412,9 @@ class CameraLink:
         self._game_ok = 0.0
         self._app = Block()               # our side (only .active .. .ring are used)
         self._seq = 0
+        self._scene_out = SceneOut()
+        self._scene_seq = 0
+        self._ask_lock = threading.Lock()
         self._space = None
         self._interval = self.SEND_INTERVAL
         self._last_send = None
@@ -430,15 +491,17 @@ class CameraLink:
         """Hand the camera (and its zoom) back to the game."""
         self.send_pose(None)
 
-    def send_raw(self, space: str, pos, quat, fov: float) -> int:
+    def send_raw(self, space: str, pos, quat, fov: float, cut=False, ride=0) -> int:
         """Show a camera already in GTA VI's frame (the Synthesizer's): space
         "world" or "car" (metres along the vehicle's
         right / forward / up from its origin), quaternion columns right,
-        forward, up, vertical field of view in the game's degrees."""
+        forward, up, vertical field of view in the game's degrees. cut: a new
+        view, not a move from the last one. ride: the scene's vehicle a "car"
+        camera sits on (0: the player's)."""
         if self._closed:
             return 0
         sp = SPACE_CAR if space == "car" else SPACE_WORLD
-        if sp == SPACE_CAR and not self.game.in_vehicle:
+        if sp == SPACE_CAR and not ride and not self.game.in_vehicle:
             with self._lock:
                 self._write(None, time.perf_counter())
             return 0
@@ -446,8 +509,94 @@ class CameraLink:
             self._free = None
             self._steady = None
             self._write((sp, tuple(pos), q_norm(tuple(quat)), max(FOV_LIMITS[0], min(FOV_LIMITS[1], fov))),
-                        time.perf_counter(), game=True)
+                        time.perf_counter(), game=True, cut=cut)
         return 1
+
+    # ---- the scene ----
+    @property
+    def scene_supported(self) -> bool:
+        return int(self.game.version) >= 3
+
+    def send_scene(self, wants, time_scale=-1.0, clock=-1, weather=0, freeze_clock=False, cam_target=0,
+                   traffic=-1.0, hide_hud=False, even=False) -> bool:
+        """What should be in the world now: `wants` are dicts of `Want`'s
+        fields. Has to be sent again and again: three seconds after the last
+        one the mod takes everything away. None ends it at once."""
+        if self._closed or not self.scene_supported:
+            return False
+        with self._lock:
+            o = self._scene_out
+            now = time.perf_counter()
+            if wants is None:
+                o.head.count, o.head.beat = 0, 0.0
+            else:
+                h = o.head
+                h.count, h.beat, h.at = min(SCENE_MAX, len(wants)), now, now
+                h.time_scale, h.clock, h.weather = time_scale, clock, weather
+                h.flags = (H_FREEZE_CLOCK if freeze_clock else 0) | (H_HIDE_HUD if hide_hud else 0) | (H_EVEN if even else 0)
+                h.cam_target, h.traffic = cam_target, traffic
+                for row, w in zip(o.rows, wants):
+                    for k, v in w.items():
+                        if k in ("pos", "vel"):
+                            getattr(row, k)[:] = v
+                        else:
+                            setattr(row, k, v)
+            size = ctypes.sizeof(Head) + o.head.count * ctypes.sizeof(Want)
+            at = self.block + SCENE_AT
+            self._scene_seq = (self._scene_seq + 1) | 1
+            seq = ctypes.c_uint32(self._scene_seq)
+            self._proc.write_from(at, ctypes.byref(seq), 4)
+            self._proc.write_from(at + 4, ctypes.byref(o, 4), size - 4)
+            self._scene_seq += 1
+            seq.value = self._scene_seq
+            return self._proc.write_from(at, ctypes.byref(seq), 4)
+
+    def models_here(self, models, timeout=1.0):
+        """Which of these models (hashes) the game has here: a set, or None
+        when the mod doesn't answer. It knows a prop only near where the map
+        uses it. Takes a moment: not for the UI thread."""
+        if self._closed or not self.scene_supported:
+            return None
+        out = set()
+        with self._ask_lock:
+            for at in range(0, len(models), ASK_MAX):
+                part = models[at:at + ASK_MAX]
+                a = Ask()
+                here = self.block + ASK_AT
+                if not self._proc.read_into(here, a, 16):
+                    return None
+                number = (a.asked + 1) & 0xFFFFFFFF
+                a.count = len(part)
+                a.models[:len(part)] = part
+                self._proc.write_from(here + 8, ctypes.byref(a, 8), Ask.models.offset - 8 + 8 * len(part))
+                self._proc.write_from(here, ctypes.byref(ctypes.c_uint32(number)), 4)
+                until = time.perf_counter() + timeout
+                while True:
+                    if not self._proc.read_into(here, a, Ask.models.offset):
+                        return None
+                    if a.answered == number:
+                        break
+                    if time.perf_counter() > until or self._closed:
+                        return None
+                    time.sleep(0.004)
+                out.update(m for i, m in enumerate(part) if a.yes[i // 32] >> (i % 32) & 1)
+        return out
+
+    def read_scene(self):
+        """What the mod says about the scene: (SceneState, {id: Is}), or None."""
+        if self._closed or not self.scene_supported:
+            return None
+        s = SceneIn()
+        for _ in range(4):
+            if not self._proc.read_into(self.block + SCENE_STATE_AT, s):
+                return None
+            if s.head.seq & 1:
+                time.sleep(0.0005)
+                continue
+            seq = ctypes.c_uint32()
+            if self._proc.read_into(self.block + SCENE_STATE_AT, seq) and seq.value == s.head.seq:
+                return s.head, {r.id: r for r in s.rows[:min(SCENE_MAX, s.head.count)]}
+        return None
 
     # ---- the camera on screen ----
     @property
@@ -641,9 +790,10 @@ class CameraLink:
         s["quat"] = q_norm(q_slerp(s["quat"], quat, kq))
         return s["pos"], s["quat"]
 
-    def _write(self, pose, now, game=False):
+    def _write(self, pose, now, game=False, cut=False):
         """Hand a pose (space, pos, quat, fov) to the mod, or None = the game's
-        camera. game: already in GTA VI's frame (else GTA6Lens's)."""
+        camera. game: already in GTA VI's frame (else GTA6Lens's). cut: the
+        view before it stays until this moment, then this one is there."""
         a = self._app
         if pose is None:
             if a.active:
@@ -659,6 +809,11 @@ class CameraLink:
         self._last_send = now
         newest = a.ring[a.head % RING]
         snap = not a.active or self._space != space or now - newest.t > 0.25
+        if cut and not snap:
+            hold = (a.head + 1) % RING
+            ctypes.memmove(ctypes.addressof(a.ring[hold]), ctypes.addressof(newest), ctypes.sizeof(Sample))
+            a.ring[hold].t = now - 1e-5
+            a.head = hold
         head = 0 if snap else (a.head + 1) % RING
         s1 = a.ring[head]
         s1.t = now

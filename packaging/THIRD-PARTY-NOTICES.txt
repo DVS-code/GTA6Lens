@@ -7,17 +7,32 @@ GTA6Lens's camera mod and loader (_internal\vendor\companion\gta6lens_cam.dll
 and gta6lens-inject.exe) are part of GTA6Lens (GPL 3 or later), built from mod\ and
 injector\ in the source. They include:
 
-Z-ROX (the mod framework, its runtime and its injector)
+Z-ROX (the mod framework, its runtime and its injector), as VITrainer 1.0 carries it
   License: GNU General Public License version 3 or later.
-  Full text: third_party\zrox\LICENSE in the source;
+  Full text: third_party\vitrainer\LICENSE in the source;
   https://www.gnu.org/licenses/gpl-3.0.html
-  Source code: third_party\zrox\ in the GTA6Lens source (the loader is a
-  modified copy of zrox-inject).
+  Source code: third_party\vitrainer\ in the GTA6Lens source, with what
+  GTA6Lens changed in SOURCE.txt (the loader is a modified copy of zrox-inject).
+
+VITrainer 1.0 by Mercy, the bundled trainer, in builds that carry it
+(_internal\vendor\companion\vitrainer.dll, vitrainer-pictures.exe and VITrainer.toml)
+  License: GNU General Public License version 3 or later.
+  Full texts: VITRAINER-LICENSE.txt and VITRAINER-LICENSE-catalog-and-themes.txt beside it.
+  Built on Z-ROX by KLVS and the Z-ROX contributors (credit: "KLVS and Z-ROX").
+  Wardrobe catalog data by letilav0 (VISE). Item, preset and weapon names are based on Save
+  Garage by NotHGM (https://github.com/NotHGM/save-garage), via After Hours Save Lab;
+  VITrainer is not made or supported by NotHGM.
+  vitrainer.dll is unmodified; vitrainer-pictures.exe is the picture part of its launcher.
 
 Menyoo DX12 game-function mappings (in Z-ROX's "extra" module)
   Copyright (c) 2026 joeplenty. License: MIT.
-  Full text: third_party\zrox\LICENSE-menyoo-dx12.txt in the source;
+  Full text: third_party\vitrainer\LICENSE-catalog-and-themes.txt in the source;
   https://github.com/joeplenty/menyoo-dx12
+
+The names of props, people, vehicles and animations (_internal\gta6lens\data\catalog.json.gz)
+  Made from the tables of VITrainer (GPL 3 or later) and of the MIT licensed projects it
+  uses: Copyright (c) 2026 joeplenty, Copyright (c) 2026 letilav0 and others.
+  Full texts: third_party\vitrainer\LICENSE-catalog-and-themes.txt in the source.
 
 libm (Rust crate, used by the camera mod)
   License: MIT or Apache License 2.0. https://github.com/rust-lang/libm
@@ -41,7 +56,7 @@ PySide6 / Qt 6
   License: GNU Lesser General Public License version 3.
   https://www.qt.io/licensing/  Source: https://code.qt.io/
 
-aiohttp (Apache License 2.0), qrcode (BSD), Pillow (MIT-CMU),
+aiohttp (Apache License 2.0), numpy (BSD), qrcode (BSD), Pillow (MIT-CMU),
 PyAudioWPatch (MIT), PyInstaller bootloader (GPL 2.0 with exception)
   License texts: https://github.com/aio-libs/aiohttp, https://github.com/lincolnloop/python-qrcode,
   https://github.com/python-pillow/Pillow, https://github.com/s0d3s/PyAudioWPatch,

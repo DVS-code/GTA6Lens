@@ -13,6 +13,8 @@ ROOT = Path(SPECPATH)
 datas = [
     (str(ROOT / "web"), "web"),
     (str(ROOT / "assets"), "assets"),
+    # names of props, people, vehicles and animations (tools/build_catalog.py)
+    (str(ROOT / "gta6lens" / "data" / "catalog.json.gz"), "gta6lens/data"),
     (str(ROOT / "vendor" / "mediamtx" / "mediamtx.exe"), "vendor/mediamtx"),
     (str(ROOT / "vendor" / "mediamtx" / "LICENSE"), "vendor/mediamtx"),
     (str(ROOT / "vendor" / "ffmpeg" / "ffmpeg.exe"), "vendor/ffmpeg"),
@@ -21,6 +23,12 @@ datas = [
     (str(ROOT / "vendor" / "companion" / "gta6lens_cam.dll"), "vendor/companion"),
     (str(ROOT / "vendor" / "companion" / "gta6lens-inject.exe"), "vendor/companion"),
 ]
+
+# The bundled trainer (VITrainer), when build-native.bat made it: its source isn't in the public repository.
+for name in ("vitrainer.dll", "VITrainer.toml", "vitrainer-pictures.exe", "VITRAINER-LICENSE.txt",
+             "VITRAINER-LICENSE-catalog-and-themes.txt"):
+    if (ROOT / "vendor" / "companion" / name).is_file():
+        datas.append((str(ROOT / "vendor" / "companion" / name), "vendor/companion"))
 
 a = Analysis(
     ["run.py"],

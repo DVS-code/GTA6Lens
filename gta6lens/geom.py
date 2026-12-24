@@ -56,10 +56,10 @@ def rotation_of(right, forward, up):
     pitch = math.asin(max(-1.0, min(1.0, forward[2])))
     if abs(forward[0]) + abs(forward[1]) > 1e-4:
         yaw = heading_of(forward)
-    else:
+        roll = math.atan2(-right[2], up[2])
+    else:                    # straight up or down: the heading says it all, right[2] and up[2] are only noise
         s = -1.0 if forward[2] > 0 else 1.0
-        yaw = heading_of((up[0] * s, up[1] * s, 0.0))
-    roll = math.atan2(-right[2], up[2])
+        yaw, roll = heading_of((up[0] * s, up[1] * s, 0.0)), 0.0
     return pitch, roll, yaw
 
 

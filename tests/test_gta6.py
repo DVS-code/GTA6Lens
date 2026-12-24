@@ -153,7 +153,7 @@ class LoaderTests(unittest.TestCase):
     def _attach(self, kind, loaded=False):
         calls = []
 
-        def fake_run(pid, game_file, dll, exe):
+        def fake_run(pid, game_file, dll, exe, *settings):
             calls.append(pid)
             return kind, "detail"
         with mock.patch.object(companion.game, "game_pid", return_value=4242), \
@@ -162,7 +162,7 @@ class LoaderTests(unittest.TestCase):
                 mock.patch.object(companion, "injector", return_value=Path(__file__)), \
                 mock.patch.object(companion, "reconnect", return_value=None), \
                 mock.patch.object(companion, "loaded_this_session", return_value=loaded), \
-                mock.patch.object(companion, "_mark_loaded"), \
+                mock.patch.object(companion, "mark_loaded"), \
                 mock.patch.object(companion, "run_injector", side_effect=fake_run), \
                 mock.patch.object(companion.time, "sleep"), \
                 mock.patch.object(companion.time, "monotonic", side_effect=[0.0, 0.0, 9.0, 9.0]):
@@ -179,6 +179,13 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertFalse(res.ok)
         self.assertIn("story mode", res.message)
+
+    def test_nothing_is_logged_into_the_game_folder(self):
+        import tomllib
+        path = companion.mod_settings("camera.toml", "GTA6Lens-mod.log")
+        own = tomllib.loads(path.read_text(encoding="utf-8"))["vitrainer"]
+        self.assertIs(own["log_file"], False)
+        self.assertEqual(Path(own["log_path"]), Path(self.tmp.name) / "GTA6Lens-mod.log")
 
     def test_loaded_then_waits_for_story_mode(self):
         res, calls = self._attach("OK")

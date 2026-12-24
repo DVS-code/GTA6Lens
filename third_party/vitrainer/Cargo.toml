@@ -1,0 +1,10 @@
+# VITrainer's copy of the Z-ROX crates (GPL-3.0-or-later), used by GTA6Lens's camera mod and loader.
+[workspace]
+resolver = "2"
+members = ["crates/zrox-layout", "crates/zrox-rt", "crates/zrox", "crates/zrox-patch"]
+
+[workspace.package]
+version = "0.2.7"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://example.invalid"

@@ -13,9 +13,9 @@ name = "gta6lens-inject"
 path = "src/main.rs"
 
 [dependencies]
-zrox-patch = { path = "../third_party/zrox/crates/zrox-patch" }
-zrox-layout = { path = "../third_party/zrox/crates/zrox-layout" }
-zrox-rt = { path = "../third_party/zrox/crates/zrox-rt" }
+zrox-patch = { path = "../third_party/vitrainer/crates/zrox-patch" }
+zrox-layout = { path = "../third_party/vitrainer/crates/zrox-layout" }
+zrox-rt = { path = "../third_party/vitrainer/crates/zrox-rt" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

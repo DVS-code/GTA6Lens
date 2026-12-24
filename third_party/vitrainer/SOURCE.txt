@@ -1,0 +1,11 @@
+The Z-ROX crates (zrox, zrox-rt, zrox-layout, zrox-patch) as VITrainer 1.0 by Mercy carries them (Z-ROX 0.2.7
+with VITrainer's additions: the ped factory, population outfits, prop streaming, factory vehicles).
+GPL-3.0-or-later, "KLVS and Z-ROX" and the VITrainer contributors; see LICENSE.
+
+Changed by GTA6Lens:
+- zrox-rt/src/engine.rs: set_time_scale_full (a standstill, for 360 video).
+- zrox-rt/src/math.rs: rotation_of straight up and down (its roll was rounding noise).
+- zrox/src/spawn.rs: spawn_object_streaming (props whose model isn't in memory yet).
+- zrox/src/runtime.rs: its log and data have GTA6Lens's name and folder, never VITrainer's.
+gta6lens/data/catalog.json.gz (names of props, people, vehicles and animations) is made from VITrainer's
+tables by tools/build_catalog.py; the licences of that data are in LICENSE-catalog-and-themes.txt.

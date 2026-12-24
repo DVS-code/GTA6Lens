@@ -14,8 +14,8 @@ name = "gta6lens_cam"
 crate-type = ["cdylib"]
 
 [dependencies]
-zrox = { path = "../third_party/zrox/crates/zrox" }
-zrox-rt = { path = "../third_party/zrox/crates/zrox-rt" }
+zrox = { path = "../third_party/vitrainer/crates/zrox" }
+zrox-rt = { path = "../third_party/vitrainer/crates/zrox-rt" }
 libm = "0.2"
 
 [profile.dev]

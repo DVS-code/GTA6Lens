@@ -27,7 +27,8 @@ to move the camera. Use it at your own risk, and only in story mode.
 
 WHAT YOU NEED
 - Windows 10 or 11, 64-bit.
-- GTA VI 1.0.2.1 (game_scarlett_master.exe) running through darner.
+- GTA VI 1.0.2.1 (game_scarlett_master.exe) running through Larp-More-Better,
+  larp or darner.
 - A phone on the same Wi-Fi as the PC: an iPhone (Safari) or an Android
   phone (Chrome).
 - Any recent NVIDIA, AMD or Intel graphics card. The game window is
@@ -47,8 +48,8 @@ SET UP
    disappear, add the GTA6Lens folder as an exclusion and unzip again.
 
 USE IT
-1. Start GTA VI through darner, or press Launch game. Launch game finds
-   darner in your game folder once the game has run with GTA6Lens open.
+1. Start GTA VI through Larp-More-Better, larp or darner, or press Launch
+   game. It finds them once the game has run with GTA6Lens open.
    Load into story mode. Only the game window is captured, never your
    desktop.
 2. Press Start. A QR code appears. GTA6Lens loads its camera mod into the
@@ -64,15 +65,18 @@ USE IT
 5. Point the phone. Tap the round arrow (bottom right) to recenter.
 
 SYNTHESIZER (on the PC)
-Open Synthesizer in the sidebar.
-- Camera moves: frame a shot (phone, game camera, or Move the camera),
-  press Key. Move, press Key again, and once more. Press Play. Stop gives
-  the camera back. Click a diamond to edit that key; drag it to retime it.
-- Move the camera: drag the Move pad (forward, back, sideways), the Up/Dn
-  pad and the Look pad. Or click the timeline and use W A S D, Q / E (down,
-  up) and the arrow keys (look); hold Shift to go faster. Z / X zoom.
-  Level straightens the camera, From game camera starts again at the
-  game's camera, Go to key jumps to the selected key.
+Open Synthesizer in the sidebar and press Connect.
+- Your first shot: drag the picture to look, fly with W A S D (Q / E down and
+  up). Press K to keep the view. Fly on, press K again. Press Space to play.
+- On a car: click where the camera sits (Shots, on the left).
+- Props, People, Cars: pick one, press Add. It lands where the camera looks.
+  Place it again at a later moment and it moves there.
+- Record a drive: drive in the game, press Stop recording, then film it.
+- The timeline: drag a clip's edge to trim it, Ctrl+B splits, the square
+  between two clips is the transition. Speed curves are on the right.
+- Phone (under the picture): the scene plays and your phone films it.
+- Export: a video with sound, a smooth video made frame by frame, or a 360
+  video. Keep the game open and don't minimise it.
 
 ON THE PHONE
 - CAR VIEW: the camera rides with your vehicle. The views are Passenger,
@@ -136,6 +140,17 @@ POSITION TRACKING (IPHONE APP)
   and crouch too.
 - Install it with Sideloadly and your Apple ID: see iPhone\INSTALL.txt.
 
+TRAINER
+- VITrainer, made by Mercy, comes with GTA6Lens and loads into the game together with the
+  camera. Open its menu in the game with F4 or RB + D-pad Left.
+- The Trainer switch on the Camera page turns it on or off. On works at once.
+  Off counts from the next game start: a mod stays in the game until the game
+  closes.
+- Your VITrainer settings and presets are the same ones as before
+  (%LOCALAPPDATA%\VITrainer).
+- Leave VITrainer's own launcher closed. If it gets into the game after
+  GTA6Lens, it can take the camera's place until you restart the game.
+
 TROUBLESHOOTING
 - The phone can't open the page:
   1. Android: Settings > Apps > Chrome > Permissions > Nearby devices (or
@@ -147,9 +162,8 @@ TROUBLESHOOTING
      VPN apps closed.
 - "Camera control" stays yellow: load into story mode (not the main menu or
   a loading screen). GTA6Lens keeps trying on its own, or press Take camera.
-- "Another Z-ROX mod (like VITrainer) is already in this game session":
-  GTA6Lens and other Z-ROX mods can't share one game session yet. Restart
-  the game and press Start in GTA6Lens before starting the other mod.
+- "Another Z-ROX mod is in this game session and there is no room beside it":
+  restart the game and press Start in GTA6Lens before starting the other mod.
 - "GTA VI 1.0.2.1 wasn't found in the running game": GTA6Lens supports game
   build 1.0.2.1 only.
 - Black or frozen picture: press Restart live view. Make sure the game
@@ -164,7 +178,8 @@ KNOWN LIMITS
   Level Horizon were on.
 - iPhone in Safari tracks rotation only. Use the app for position tracking.
 - Recordings capture all PC sound, not only the game.
-- GTA6Lens can't share a game session with other Z-ROX mods yet.
+- Another Z-ROX mod has to be in the game before GTA6Lens. Loaded after it,
+  the other mod can take the camera's place.
 
 REPORTING A PROBLEM
 1. With GTA6Lens still open, right after the problem happened, double-click
@@ -174,6 +189,8 @@ REPORTING A PROBLEM
 CREDITS
 - Camera mod: GTA6Lens's own, built on the Z-ROX mod framework
   (GPL-3.0-or-later). The loader is a fork of Z-ROX's injector.
+- VITrainer, the bundled trainer: Mercy. Built on Z-ROX by KLVS and the Z-ROX
+  contributors.
 - GTA6Lens is the GTA VI version of HorizonLens.
 - FFmpeg, MediaMTX, Qt / PySide6 and the other libraries listed in
   THIRD-PARTY-NOTICES.txt.
