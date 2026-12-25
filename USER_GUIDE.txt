@@ -1,4 +1,4 @@
-GTA6Lens 0.2.0
+GTA6Lens 0.2.1
 ==============
 
 Use your phone as a hand-held camera inside Grand Theft Auto VI. The game
@@ -78,6 +78,9 @@ Open Synthesizer in the sidebar and press Connect.
 - Phone (under the picture): the scene plays and your phone films it.
 - Export: a video with sound, a smooth video made frame by frame, or a 360
   video. Keep the game open and don't minimise it.
+- Smoother: Larp-More-Better holds the game at 30 frames a second while
+  another window is in front, like GTA6Lens. In its launcher, set
+  Background FPS to No cap.
 
 ON THE PHONE
 - CAR VIEW: the camera rides with your vehicle. The views are Passenger,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- **Much smoother camera** in the Synthesizer and on the phone when other mods
+  run beside GTA6Lens: it moves on every frame of the game again. With the
+  trainer and one more Z-ROX mod it only moved on about one frame in eight.
+- The Synthesizer's live picture runs at up to 60 frames a second (was about 22).
+- GTA6Lens keeps its exact timing while its window is behind the game.
+
 ## 0.2.0
 
 - **New Synthesizer**, rebuilt from scratch: an editor with a live picture of

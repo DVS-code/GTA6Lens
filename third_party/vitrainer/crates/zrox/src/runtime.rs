@@ -740,6 +740,12 @@ impl Runtime {
             }
         }
         let in_script = zrox_rt::script_tick::in_tick();
+        if !in_script && self.state.borrow().run_in_scripts && !zrox_rt::script_tick::active(now) {
+            // SAFETY: inside the hook, in a verified game; `script_tick` is a plain fn of this image.
+            if let Some(how) = unsafe { zrox_rt::script_tick::ensure(script_tick, now) } {
+                crate::log!("scripts: back inside the game's scripts ({how})");
+            }
+        }
         let thread = if in_script { SCRIPT_THREAD } else { sys::thread_id() };
         if in_script && self.gate.home != SCRIPT_THREAD {
             // The scripts take over: from now on the input handler only collects presses for them

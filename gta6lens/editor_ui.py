@@ -98,6 +98,8 @@ class Preview(QWidget):
     around, wheel to zoom."""
 
     SIZE = (960, 540)
+    FPS = 60
+    came = Signal()                                   # a new picture is there (from the capture's thread)
 
     def __init__(self, d):
         super().__init__()
@@ -108,6 +110,7 @@ class Preview(QWidget):
         self.thirds = False
         self._try_at, self._busy, self._grab = 0.0, False, None
         self._relay = Relay()
+        self.came.connect(self._take, Qt.QueuedConnection)
         self.setMinimumSize(360, 210)
         self.setFocusPolicy(Qt.ClickFocus)
         self.setAccessibleName("Preview")
@@ -120,19 +123,15 @@ class Preview(QWidget):
             self.stop()
             return
         if self.source is not None and self.source.alive:
-            n, frame, _ = self.source.latest()
-            if frame is not None and n != self.number:
-                self.number = n
-                h, wd = frame.shape[:2]
-                self.frame = QImage(frame.data, wd, h, wd * 4, QImage.Format_RGB32).copy()
-                self.update()
+            self._take()
             return
         if self._busy or time.monotonic() < self._try_at:
             return
         self._busy, self._try_at = True, time.monotonic() + 3.0
 
         def start():
-            s = self.make_picture(self.SIZE, (16, 9), 30)
+            s = self.make_picture(self.SIZE, (16, 9), self.FPS)
+            s.on_frame = self._came
             return s if s.start() else None
 
         def got(s):
@@ -142,6 +141,24 @@ class Preview(QWidget):
             else:
                 self.source = s
         self._relay.run(start, got)
+
+    def _came(self):
+        try:
+            self.came.emit()
+        except RuntimeError:
+            pass                                      # the window is gone
+
+    def _take(self):
+        """Shows the newest picture, as soon as it is there."""
+        if self.source is None:
+            return
+        n, frame, _ = self.source.latest()
+        if frame is None or n == self.number:
+            return
+        h, wd = frame.shape[:2]
+        self.number, self.frame = n, QImage(frame.data, wd, h, wd * 4, QImage.Format_RGB32)
+        self._pixels = frame                          # QImage reads it, it doesn't keep it
+        self.update()
 
     def stop(self):
         s, self.source = self.source, None
@@ -1004,6 +1021,7 @@ class EditorPage(QWidget):
                            f"QToolTip{{color:{ui.TXT};background:{ui.FIELD};border:1px solid {ui.LINE_HI};padding:4px;}}")
         self._build()
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.PreciseTimer)      # the usual kind comes up to 16 ms late
         self.timer.timeout.connect(self.tick)
         self._slow = 0
 
@@ -1184,7 +1202,7 @@ class EditorPage(QWidget):
         super().showEvent(e)
         self.d.armed = self.d.in_game = True
         QApplication.instance().installEventFilter(self)
-        self.timer.start(33)
+        self.timer.start(16)
         self.setFocus()
 
     def hideEvent(self, e):
@@ -1206,12 +1224,13 @@ class EditorPage(QWidget):
             self.preview.update()
         if d.playing and not self.timeline._drag:
             self.timeline.follow_playhead()
-        self.timeline.update()
+        if d.playing or self._slow % 2 == 0:
+            self.timeline.update()
         end = d.scene.duration
         self.time.setText(f"{clock(d.playhead)} <span style='color:{ui.MUTED}'>/ {clock(end)}</span>")
         self.play.setText(w.PAUSE if d.playing and d.take is None else w.PLAY)
         self._thumb()
-        self._slow = (self._slow + 1) % 5
+        self._slow = (self._slow + 1) % 10
         if self._slow == 0:
             self._sync(link)
 
@@ -1289,7 +1308,7 @@ class EditorPage(QWidget):
         now = (c.id, self.preview.number)
         if getattr(self, "_seen", None) is None or self._seen[0] != c.id:
             self._seen = now
-        elif now[1] - self._seen[1] > 8:                    # the picture is of this clip by now
+        elif now[1] - self._seen[1] > 20:                   # the picture is of this clip by now
             self.timeline.thumbs[c.id] = f.scaledToHeight(116, Qt.SmoothTransformation)
 
     # ---------------------------------------------------------- what the buttons do

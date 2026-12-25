@@ -71,6 +71,36 @@ def own(proc: subprocess.Popen) -> subprocess.Popen:
     return proc
 
 
+def full_speed(proc: subprocess.Popen | None = None) -> bool:
+    """Exact timers and no power saving for GTA6Lens (or a child of it), also
+    while its window is behind the game. Windows 11 otherwise gives an app
+    whose window is covered 15.6 ms timers whatever it asked for, and may run
+    it on slow cores: the camera's poses and the live picture then stutter
+    just when the game is in front. Best effort."""
+    if sys.platform != "win32":
+        return False
+    try:
+        class THROTTLING(ctypes.Structure):
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetProcessInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+        k32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        handle = k32.GetCurrentProcess() if proc is None else wintypes.HANDLE(int(proc._handle))
+        if proc is None:
+            ctypes.windll.winmm.timeBeginPeriod(1)
+        k32.SetPriorityClass(handle, 0x8000)              # above normal: the game is busy on every core
+        ok = False
+        for what in (1 | 4, 1):                           # EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION; Windows 10: the first
+            state = THROTTLING(1, what, 0)
+            ok = bool(k32.SetProcessInformation(handle, 4, ctypes.byref(state), ctypes.sizeof(state)))
+            if ok:
+                break
+        return ok
+    except Exception:
+        return False
+
+
 def clear_orphaned_mediamtx() -> list[int]:
     """End MediaMTX copies left by a GTA6Lens that is no longer running
     (its parent process is gone). Another app's MediaMTX, or one under a

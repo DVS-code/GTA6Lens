@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QButtonGroup, QGridLayout,
 )
 
-from . import __version__, config, recording
+from . import __version__, config, procjob, recording
 from .core import Orchestrator
 
 ASSETS = config.ASSETS_DIR
@@ -426,6 +426,8 @@ class MainWindow(QWidget):
                              "Record a drive makes your own driving part of the scene."),
             (3, "Export", "A video with sound, a frame-by-frame smooth video, or a 360° video with sound. "
                           "Keep the game open and don't minimise it."),
+            (4, "Make it smoother", "Larp-More-Better holds the game at 30 frames a second while another window is in "
+                                    "front, like this one. In its launcher, set Background FPS to No cap."),
         ])
         from . import trainer
         if trainer.available():
@@ -971,6 +973,8 @@ def run():
         sys.exit(0)
     _crash_log()
     _set_app_user_model_id()
+    procjob.full_speed()
+    sys.setswitchinterval(0.001)          # the camera's 90 poses a second don't wait for the window's painting
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
     ico = ASSETS / "gta6lens.ico"

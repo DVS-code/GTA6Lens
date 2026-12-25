@@ -34,6 +34,7 @@ class WindowPicture:
         self._proc = None
         self._new = threading.Condition()
         self._frame = (0, None, 0.0)
+        self.on_frame = None              # called on the reading thread for each new picture
 
     def start(self) -> bool:
         ffmpeg, win = config.find_ffmpeg(), window()
@@ -46,7 +47,7 @@ class WindowPicture:
                "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]
         self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, creationflags=_NOWIN)
-        procjob.own(self._proc)
+        procjob.full_speed(procjob.own(self._proc))
         threading.Thread(target=self._read, args=(self._proc,), daemon=True, name="g6l-picture").start()
         return True
 
@@ -65,6 +66,8 @@ class WindowPicture:
             with self._new:
                 self._frame = (self._frame[0] + 1, frame, time.perf_counter())
                 self._new.notify_all()
+            if self.on_frame is not None:
+                self.on_frame()
 
     @property
     def alive(self) -> bool:

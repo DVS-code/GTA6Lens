@@ -4,6 +4,7 @@ against the stand-in game. No window is ever shown (offscreen)."""
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -269,6 +270,25 @@ class EditorTests(unittest.TestCase):
         self.game.block.state, self.game.block.reason = 1, 0
         self.go(50)
         self.assertEqual(self.d.waiting(), "")
+
+    def test_the_picture_shows_as_soon_as_it_comes(self):
+        class Still(Picture):
+            def latest(self):
+                return self.n, np.full((54, 96, 4), self.n, np.uint8), 0.0
+
+        see = self.page.preview
+        see.stop()
+        see.make_picture, see._try_at = Still, 0.0
+        self.go(80)
+        self.page.timer.stop()                                    # only the capture's own word counts now
+        source = see.source
+        for n in (5, 6, 7):
+            source.n = n
+            threading.Thread(target=source.on_frame).start()      # from another thread, like the capture
+            self.go(40)
+            self.assertEqual(see.number, n)
+            self.assertEqual(see.frame.pixelColor(3, 3).red(), n)
+        self.assertEqual(see.FPS, 60)
 
     def test_every_car_spot_makes_a_shot(self):
         car = self.page.library.car

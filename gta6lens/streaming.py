@@ -368,6 +368,7 @@ class StreamController:
         self._mtx = procjob.own(subprocess.Popen(
             [str(exe), str(self._mtx_config)], cwd=str(work),
             stdout=self._mtx_log, stderr=subprocess.STDOUT, creationflags=_NOWIN))
+        procjob.full_speed(self._mtx)
         return True
 
     # ------------------------------------------------------------ lifecycle
@@ -713,6 +714,7 @@ class StreamController:
         log.flush()
         proc = procjob.own(subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                             stderr=log, creationflags=_NOWIN))
+        procjob.full_speed(proc)
         with self._lock:
             self._procs = [proc]
             self.mode, self.encoder = self.WINDOW, encoder

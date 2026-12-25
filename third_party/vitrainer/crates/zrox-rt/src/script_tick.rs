@@ -11,6 +11,12 @@
 //! GET_GAME_TIMER instead, which scripts call all the time too (and which x3GPS itself falls back
 //! to when the runtime was there first): both mods then run inside the game's scripts.
 //!
+//! When that one is taken too, the runtime shares it: the entry then jumps to this copy's hook,
+//! which runs its tick and goes on to the hook that was there. Without a script to ride on, a mod
+//! gets only the input handler's calls on one of the game's worker threads, about one frame in
+//! eight. A mod that stops may point the command back at the game's code and cut the later ones
+//! off: [`ensure`] puts this copy's hook back.
+//!
 //! One script is followed (the first seen calling, while it keeps calling), and the tick runs at
 //! most once every [`MIN_INTERVAL_MS`]. A re-entrant call (the tick itself calling the command)
 //! goes straight to the game's code. [`uninstall`] points the command back at the game's own code
@@ -28,7 +34,8 @@ pub const MIN_INTERVAL_MS: u64 = 4;
 /// How long the followed script may go without calling before another one is followed.
 pub const ANCHOR_STALE_MS: u64 = 1000;
 
-/// The game code that runs the command as the game wrote it (the moved prologue, then a jump back).
+/// What our hook goes on to: the game's own command code (the moved prologue, then a jump back),
+/// or the hook of the mod that was there before us.
 static TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
 /// The command the detour is on (its handler's RVA; 0: none).
 static ENTRY_RVA: AtomicU32 = AtomicU32::new(0);
@@ -40,6 +47,8 @@ static INSIDE: AtomicU32 = AtomicU32::new(0);
 static ANCHOR: AtomicU32 = AtomicU32::new(0);
 static ANCHOR_SEEN: AtomicU64 = AtomicU64::new(0);
 static LAST_TICK: AtomicU64 = AtomicU64::new(0);
+/// When [`ensure`] last looked.
+static LOOKED: AtomicU64 = AtomicU64::new(0);
 
 /// The command context's first fields: `{args*, ret*, argc}`. A negative `argc` is the game asking
 /// the command for its hash (no script is running it).
@@ -228,12 +237,58 @@ mod imp {
                 set_entry_target(entry, hooked as usize)?;
                 return Ok("taken over from a copy loaded before");
             }
-            return Err(format!("the command already jumps to {current:#x}, not a trampoline of ours"));
+            if current == hooked as usize {
+                TICK.store(tick as usize, Ordering::Release);
+                return Ok("installed already");
+            }
+            // Another mod's hook, a function that takes the same call: ours first, then that one.
+            if crate::sys::query(current).is_some_and(|r| r.executable()) {
+                TRAMPOLINE.store(current, Ordering::Release);
+                ENTRY_RVA.store(target.rva, Ordering::Release);
+                TICK.store(tick as usize, Ordering::Release);
+                set_entry_target(entry, hooked as usize)?;
+                return Ok("shared with another mod's hook");
+            }
+            return Err(format!("the command already jumps to {current:#x}, which isn't code"));
         }
         Err(String::from("the command's code isn't what this build has (another mod changed it)"))
     }
 
-    /// Points the command back at the game's own code (through the trampoline) and stops ticking.
+    /// The hook the command's entry jumps to now, when it is a jump of this kind.
+    unsafe fn entry_target(entry: usize) -> Option<usize> {
+        let head = core::slice::from_raw_parts(entry as *const u8, RELAY.len());
+        (head == RELAY).then(|| core::ptr::read_unaligned((entry + TARGET_AT) as *const u64) as usize)
+    }
+
+    /// Puts the hook back when another mod took it out while it stopped. Call it when ticks don't
+    /// come ([`active`]); it looks at most every two seconds. What it did, for the log.
+    ///
+    /// # Safety
+    /// As [`install`].
+    pub unsafe fn ensure(tick: fn(), now: u64) -> Option<&'static str> {
+        let (base, rva) = (crate::hooks::game_base(), ENTRY_RVA.load(Ordering::Acquire));
+        if base == 0 || now.saturating_sub(LOOKED.load(Ordering::Acquire)) < 2_000 {
+            return None;
+        }
+        LOOKED.store(now, Ordering::Release);
+        if rva != 0 {
+            // Something else jumps there: either it goes on to our hook (scripts are only quiet
+            // now), or it doesn't know us. Only the game's own code says for sure that we are out.
+            let entry = base + rva as usize;
+            let target = targets().into_iter().find(|t| t.rva == rva)?;
+            let out = match entry_target(entry) {
+                Some(at) => at != hooked as usize && is_trampoline(at, entry, &target),
+                None => core::slice::from_raw_parts(entry as *const u8, target.prologue.len()) == target.prologue,
+            };
+            if !out {
+                return None;
+            }
+        }
+        install(tick).ok()
+    }
+
+    /// Stops ticking and takes the hook out: the command goes back to what was there before. When
+    /// another mod has put its hook over ours, ours stays and only passes the call on.
     pub fn uninstall() {
         TICK.store(0, Ordering::Release);
         let t = TRAMPOLINE.load(Ordering::Acquire);
@@ -241,8 +296,13 @@ mod imp {
         let rva = ENTRY_RVA.load(Ordering::Acquire);
         if t != 0 && base != 0 && rva != 0 {
             let entry = base + rva as usize;
-            // SAFETY: our own detour's entry; the trampoline stays mapped with this image.
-            let _ = unsafe { set_entry_target(entry, t) };
+            // SAFETY: the entry of a command we hooked; what it goes back to stays mapped (no copy
+            // of a mod is ever freed).
+            unsafe {
+                if entry_target(entry) == Some(hooked as usize) {
+                    let _ = set_entry_target(entry, t);
+                }
+            }
         }
     }
 }
@@ -258,9 +318,15 @@ mod imp {
         Err(String::from("no game on this platform"))
     }
 
+    /// # Safety
+    /// Never unsafe here: there is no game.
+    pub unsafe fn ensure(_tick: fn(), _now: u64) -> Option<&'static str> {
+        None
+    }
+
     pub fn uninstall() {
         super::TICK.store(0, core::sync::atomic::Ordering::Release);
     }
 }
 
-pub use imp::{install, uninstall};
+pub use imp::{ensure, install, uninstall};
